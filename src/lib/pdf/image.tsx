@@ -81,7 +81,7 @@ function Frame({ kind, title, client, section, footer, children }: { kind: strin
           <div style={{ display: "flex", width: 60, height: 60, borderRadius: 17, backgroundColor: C.brand, alignItems: "center", justifyContent: "center", color: "#FFFFFF", fontSize: 34, fontWeight: 700 }}>t.</div>
           <div style={{ display: "flex", flexDirection: "column" }}>
             <div style={{ display: "flex", fontSize: 34, fontWeight: 700, lineHeight: 1 }}>
-              tonia<span style={{ color: C.brand }}>.</span>
+              tonia<span style={{ color: C.primary }}>.</span>
             </div>
             <div style={{ display: "flex", fontSize: 17, color: C.muted, marginTop: 4 }}>Personal Trainer Studio</div>
           </div>

@@ -2,58 +2,58 @@
 @import "tw-animate-css";
 
 /* ---------------------------------------------------------------------------
- * Tonia design tokens — white, soft light-grey panels, blue accents, dark ink.
- * Brand blue #29AEE4 is used for accents; text on blue uses #0B7DB4 (WCAG AA 4.5:1).
- * (Legacy token names such as "forest"/"pale" are kept so every component follows.)
+ * Tonia design tokens — the green palette: soft green-grey background, white cards,
+ * green buttons (#16834B), dark forest green for text on green tints (#123E30).
+ * WhatsApp actions keep the WhatsApp green.
  * ------------------------------------------------------------------------- */
 :root {
-  --background: #ffffff;
-  --foreground: #242424;
+  --background: #f8faf8;
+  --foreground: #17221d;
   --card: #ffffff;
-  --card-foreground: #242424;
+  --card-foreground: #17221d;
   --popover: #ffffff;
-  --popover-foreground: #242424;
+  --popover-foreground: #17221d;
 
-  --brand: #29aee4;
-  --primary: #0b7db4;
-  --primary-hover: #096c9c;
+  --brand: #16834b;
+  --primary: #16834b;
+  --primary-hover: #127441;
   --primary-foreground: #ffffff;
-  /* deep blue for text/selected states on tints */
-  --forest: #0369a1;
-  --forest-2: #075985;
-  --forest-3: #0b7db4;
-  --sage: #cdebf8;
-  --pale: #eaf6fc;
-  --tile: #f5f5f7;
+  /* dark forest green for text/selected states on tints */
+  --forest: #123e30;
+  --forest-2: #1b5541;
+  --forest-3: #2c6f55;
+  --sage: #ddebd9;
+  --pale: #f0f6eb;
+  --tile: #f3f6f3;
 
-  --secondary: #eaf6fc;
-  --secondary-foreground: #0369a1;
-  --muted: #f5f5f7;
-  --muted-foreground: #6b6b70;
-  --accent: #eaf6fc;
-  --accent-foreground: #0369a1;
+  --secondary: #f0f6eb;
+  --secondary-foreground: #123e30;
+  --muted: #f3f6f3;
+  --muted-foreground: #627168;
+  --accent: #f0f6eb;
+  --accent-foreground: #123e30;
 
   --destructive: #d0342c;
   --destructive-foreground: #ffffff;
   --danger-soft: #fdeceb;
   --warning: #9a5b00;
   --warning-soft: #fdf3e1;
-  --info: #0b7db4;
-  --info-soft: #eaf6fc;
+  --info: #2f6fb3;
+  --info-soft: #ebf3fc;
 
   --whatsapp: #25d366;
   --whatsapp-hover: #1fbe5b;
   --whatsapp-foreground: #0b3b1f;
 
-  --border: #e8e8ec;
-  --border-strong: #d6d6dc;
-  --input: #dcdce2;
-  --ring: #29aee4;
+  --border: #e8eeea;
+  --border-strong: #d9e2dc;
+  --input: #e1e8e3;
+  --ring: #16834b;
 
-  --chart-protein: #0b7db4;
+  --chart-protein: #16834b;
   --chart-carbs: #e2a53b;
-  --chart-fat: #8e6bd8;
-  --chart-kcal: #242424;
+  --chart-fat: #5b8def;
+  --chart-kcal: #123e30;
 }
 
 @theme inline {
@@ -100,9 +100,9 @@
 
   --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", var(--font-inter), "Helvetica Neue", Arial, sans-serif;
 
-  --shadow-card: 0 1px 2px rgb(20 20 30 / 0.04), 0 1px 3px rgb(20 20 30 / 0.03);
-  --shadow-raised: 0 10px 28px -14px rgb(20 20 30 / 0.2), 0 2px 6px -2px rgb(20 20 30 / 0.06);
-  --shadow-pop: 0 18px 50px -18px rgb(20 20 30 / 0.28), 0 4px 14px -4px rgb(20 20 30 / 0.08);
+  --shadow-card: 0 1px 2px rgb(18 62 48 / 0.04), 0 1px 3px rgb(18 62 48 / 0.03);
+  --shadow-raised: 0 10px 28px -14px rgb(18 62 48 / 0.22), 0 2px 6px -2px rgb(18 62 48 / 0.06);
+  --shadow-pop: 0 18px 50px -18px rgb(18 62 48 / 0.28), 0 4px 14px -4px rgb(18 62 48 / 0.08);
 
   --ease-soft: cubic-bezier(0.22, 1, 0.36, 1);
 
@@ -127,7 +127,7 @@
     text-rendering: optimizeLegibility;
   }
   ::selection {
-    background: rgb(41 174 228 / 0.22);
+    background: rgb(22 131 75 / 0.18);
   }
   button:not(:disabled),
   [role="button"]:not(:disabled) {
@@ -158,7 +158,7 @@
     font-variant-numeric: tabular-nums;
   }
   .skeleton {
-    background: linear-gradient(90deg, var(--muted) 0px, #ececf0 120px, var(--muted) 240px);
+    background: linear-gradient(90deg, var(--muted) 0px, #e8eee9 120px, var(--muted) 240px);
     background-size: 800px 100%;
     animation: var(--animate-shimmer);
   }

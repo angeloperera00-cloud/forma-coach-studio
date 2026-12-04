@@ -26,16 +26,16 @@ export function registerFonts() {
 }
 
 /* -------------------------------- palette -------------------------------- */
-/** TONIA palette (text colours checked for contrast on white). */
+/** TONIA green palette (text colours checked for contrast on white). */
 export const C = {
-  brand: "#29AEE4",
-  primary: "#0B7DB4",
-  forest: "#0369A1",
-  pale: "#EAF6FC",
-  tile: "#F5F5F7",
-  text: "#242424",
-  muted: "#6B6B70",
-  border: "#E8E8EC",
+  brand: "#123E30",
+  primary: "#16834B",
+  forest: "#123E30",
+  pale: "#F0F6EB",
+  tile: "#F3F6F3",
+  text: "#17221D",
+  muted: "#627168",
+  border: "#E8EEEA",
   warning: "#7A4A00",
 };
 
@@ -65,7 +65,7 @@ function BrandMark({ size = 26 }: { size?: number }) {
 export function Wordmark({ size = 15 }: { size?: number }) {
   return (
     <Text style={{ fontSize: size, fontWeight: 700, color: C.text }}>
-      tonia<Text style={{ color: C.brand }}>.</Text>
+      tonia<Text style={{ color: C.primary }}>.</Text>
     </Text>
   );
 }

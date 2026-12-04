@@ -128,7 +128,7 @@ export function ExercisePicker({ open, onOpenChange, exercises, favorites, onTog
               <button
                 type="button"
                 onClick={() => setView("custom")}
-                className="flex h-11 items-center gap-2.5 rounded-xl border border-dashed border-primary/50 bg-pale px-3 text-left text-[14px] font-semibold text-forest outline-none hover:bg-[#dff1fb] focus-visible:ring-[3px] focus-visible:ring-ring/30"
+                className="flex h-11 items-center gap-2.5 rounded-xl border border-dashed border-primary/50 bg-pale px-3 text-left text-[14px] font-semibold text-forest outline-none hover:bg-sage focus-visible:ring-[3px] focus-visible:ring-ring/30"
               >
                 <span className="grid size-7 place-items-center rounded-full bg-primary text-white">
                   <Plus className="size-4" strokeWidth={2.5} />
