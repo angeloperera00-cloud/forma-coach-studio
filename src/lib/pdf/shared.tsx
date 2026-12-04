@@ -3,6 +3,8 @@ import { promises as fs } from "node:fs";
 import path from "node:path";
 import React from "react";
 import { Font, StyleSheet, Text, View } from "@react-pdf/renderer";
+import { STORAGE_MEDIA_PREFIX, fromLegacyPublicUrl, storageMediaFromUrl } from "@/lib/media/paths";
+import { readStorageMedia } from "@/lib/media/access";
 
 /* --------------------------------- fonts --------------------------------- */
 let fontsReady = false;
@@ -118,46 +120,52 @@ export type PdfImage = { data: Buffer; format: "png" | "jpg" };
 const cache = new Map<string, Promise<PdfImage | null>>();
 
 /** Loads JPEG/PNG images for embedding (react-pdf can't decode WebP); anything else is skipped. */
-export function loadImage(url: string | null | undefined): Promise<PdfImage | null> {
-  if (!url) return Promise.resolve(null);
-  if (!cache.has(url) || url.startsWith("/api/media/")) {
-    cache.set(
-      url,
-      (async () => {
-        try {
-          let bytes: Buffer;
-          if (url.startsWith("/api/media/")) {
-            const [, , , folder, file] = url.split("/");
-            if (!/^[a-z]+$/.test(folder ?? "") || !/^[0-9a-f-]{36}\.(jpg|png|webp)$/.test(file ?? "")) return null;
-            const { demoDataDir } = await import("@/lib/data/demo/repository");
-            bytes = await fs.readFile(path.join(await demoDataDir(), "media", folder, file));
-          } else if (url.startsWith("/")) {
-            const clean = path.normalize(url.split("?")[0]).replace(/^([/\\])+/, "");
-            if (clean.startsWith("..")) return null;
-            bytes = await fs.readFile(path.join(process.cwd(), "public", clean));
-          } else if (url.startsWith("https://")) {
-            // Only the project's own Supabase Storage (never arbitrary hosts).
-            const host = process.env.SUPABASE_URL ? new URL(process.env.SUPABASE_URL).host : null;
-            if (!host || new URL(url).host !== host) return null;
-            const res = await fetch(url, { signal: AbortSignal.timeout(8000) });
-            if (!res.ok) return null;
-            bytes = Buffer.from(await res.arrayBuffer());
-          } else return null;
-          if (bytes[0] === 0xff && bytes[1] === 0xd8) return { data: bytes, format: "jpg" };
-          if (bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) return { data: bytes, format: "png" };
-          // WebP (accepted by uploads made before they were converted on upload): the PDF cannot embed it, so convert it.
-          if (bytes.subarray(0, 4).toString("latin1") === "RIFF" && bytes.subarray(8, 12).toString("latin1") === "WEBP") {
-            const sharp = (await import("sharp")).default;
-            const resized = sharp(bytes).rotate().resize({ width: 1200, height: 1200, fit: "inside", withoutEnlargement: true });
-            return (await sharp(bytes).metadata()).hasAlpha ? { data: await resized.png().toBuffer(), format: "png" } : { data: await resized.flatten({ background: "#ffffff" }).jpeg({ quality: 85 }).toBuffer(), format: "jpg" };
-          }
-          return null;
-        } catch {
-          return null;
-        }
-      })(),
-    );
-  }
+/** Reads and decodes one image (JPEG/PNG; WebP is converted). Null when missing, unreadable or not allowed. */
+/** Loads JPEG/PNG images for embedding (react-pdf can't decode WebP); anything else is skipped. */
+/** Reads and decodes one image (JPEG/PNG; WebP is converted). Null when missing, unreadable or not allowed. */
+async function readImage(url: string): Promise<PdfImage | null> {
+    try {
+      let bytes: Buffer;
+      const stored = storageMediaFromUrl(url);
+      if (stored) {
+        // The sheet sent for export may name any path: only the requester's own (or their coach's) files are read.
+        const data = await readStorageMedia(stored);
+        if (!data) return null;
+        bytes = data;
+      } else if (url.startsWith(STORAGE_MEDIA_PREFIX)) {
+        return null;
+      } else if (url.startsWith("/api/media/")) {
+        const [, , , folder, file] = url.split("/");
+        if (!/^[a-z]+$/.test(folder ?? "") || !/^[0-9a-f-]{36}\.(jpg|png|webp)$/.test(file ?? "")) return null;
+        const { demoDataDir } = await import("@/lib/data/demo/repository");
+        bytes = await fs.readFile(path.join(await demoDataDir(), "media", folder, file));
+      } else if (url.startsWith("/")) {
+        const clean = path.normalize(url.split("?")[0]).replace(/^([/\\])+/, "");
+        if (clean.startsWith("..")) return null;
+        bytes = await fs.readFile(path.join(process.cwd(), "public", clean));
+      } else return null; // never fetched from other hosts (no server-side requests to arbitrary URLs)
+      if (bytes[0] === 0xff && bytes[1] === 0xd8) return { data: bytes, format: "jpg" };
+      if (bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) return { data: bytes, format: "png" };
+      // WebP (accepted by uploads made before they were converted on upload): the PDF cannot embed it, so convert it.
+      if (bytes.subarray(0, 4).toString("latin1") === "RIFF" && bytes.subarray(8, 12).toString("latin1") === "WEBP") {
+        const sharp = (await import("sharp")).default;
+        const resized = sharp(bytes).rotate().resize({ width: 1200, height: 1200, fit: "inside", withoutEnlargement: true });
+        return (await sharp(bytes).metadata()).hasAlpha ? { data: await resized.png().toBuffer(), format: "png" } : { data: await resized.flatten({ background: "#ffffff" }).jpeg({ quality: 85 }).toBuffer(), format: "jpg" };
+      }
+      return null;
+    } catch {
+      return null;
+    }
+}
+
+/** Loads JPEG/PNG images for embedding (react-pdf can't decode WebP); anything else is skipped. */
+export function loadImage(raw: string | null | undefined): Promise<PdfImage | null> {
+  if (!raw) return Promise.resolve(null);
+  // Old public Storage links are read through the same access check as new uploads.
+  const url = fromLegacyPublicUrl(raw);
+  // Uploaded images depend on who is asking: read them for this request only, never through the shared cache.
+  if (url.startsWith("/api/media/")) return readImage(url);
+  if (!cache.has(url)) cache.set(url, readImage(url));
   return cache.get(url)!;
 }
 

@@ -24,6 +24,7 @@ import type { ClientInput } from "@/lib/domain/schemas";
 import type { MediaFolder } from "@/lib/domain/constants";
 import { normalizeNutritionSettings, weeklyAverage } from "@/lib/domain/nutrition";
 import { uuid } from "@/lib/id";
+import { storageMediaUrl } from "@/lib/media/paths";
 import { msg } from "@/lib/i18n/core";
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- rows come untyped from PostgREST and are mapped explicitly below */
@@ -758,7 +759,8 @@ export function createSupabaseRepository(url: string, serviceRoleKey: string, sc
         console.error("[supabase] uploadMedia", error);
         throw new AppError("Caricamento immagine non riuscito. Verifica che il bucket 'media' esista.");
       }
-      return sb.storage.from("media").getPublicUrl(objectPath).data.publicUrl;
+      // Served through /api/media/s/… with an access check (the bucket is private).
+      return storageMediaUrl(objectPath);
     },
   };
 }

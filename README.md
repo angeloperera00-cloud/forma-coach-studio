@@ -54,7 +54,9 @@ Demo mode is for trying the app: on serverless hosting (e.g. Vercel) files are n
 - Sessions are checked on the server for every page, server action and PDF/image/export/upload route; failed sign-ins are rate-limited.
 - All tables have Row Level Security; each coach sees only their own data. The service role key is used only on the server (never `NEXT_PUBLIC_`).
 - Uploads are checked by their real file type (JPG/PNG/WebP, max 5 MB).
-- **Known limitation — photos storage**: uploaded images are stored in the Supabase bucket `media`, which is **public** under unguessable random file names (this is how the existing project was built). Exercise and food photos are fine there; for client photos, prefer not to upload them until the bucket is made private and images are served through an authenticated route. Making the bucket private requires rewriting the image URLs already saved, so it has to be planned and tested on the real database.
+- **Photos are private**: uploads are stored in a private Supabase bucket and served by the app only to their coach (and that coach's invited clients); PDF and image exports embed only the requester's own photos.
+- Every reference a coach saves (client, plan, day, food, exercise) must be their own row or a shared library item: enforced by the database, not only by the app.
+- Security headers on every response; `npm audit` reports 0 known vulnerabilities.
 
 ## Database setup (Supabase)
 
@@ -64,6 +66,7 @@ Demo mode is for trying the app: on serverless hosting (e.g. Vercel) files are n
    2. `supabase/migrations/20261116000000_multi_coach_auth.sql`
    3. `supabase/migrations/20261117000000_client_access.sql`
    4. `supabase/migrations/20261204000000_tonia.sql` — additive and re-runnable: custom meals, alternatives, meal settings, advanced exercise options, unknown nutrition values stored as empty instead of 0. Nothing is deleted or rewritten.
+   5. `supabase/migrations/20261205000000_security_hardening.sql` — additive and re-runnable: reference ownership checks, private photo bucket (saved links rewritten). On an existing installation deploy the app first, then run it: see [`docs/PRODUCTION.md`](docs/PRODUCTION.md).
 3. Load the starter library: run `supabase/seed.sql` (safe to run more than once).
 4. Copy `.env.example` to `.env.local` and fill it in (see below). On Vercel, set the same variables in Project → Settings → Environment Variables.
 5. Sign-in providers: [`docs/AUTH_SETUP.md`](docs/AUTH_SETUP.md).
@@ -96,6 +99,9 @@ Never commit `.env.local` (it is ignored by git).
 | `npm run lint` | ESLint |
 | `npm run typecheck` | Route types + TypeScript |
 | `npm run db:seed-sql` | Regenerate `supabase/seed.sql` from the starter library |
+| `npm run check:prod [-- --live]` | Pre-deploy check of the production variables (and, with `--live`, of the Supabase project: migrations, private bucket, library) |
+| `npm run test:unit` | Unit tests (photo paths and access rules) |
+| `npm run test:db` | All migrations on real PostgreSQL in memory (PGlite): seed, RLS isolation between coaches, reference ownership, private photo links |
 | `npm run test:e2e` | Playwright end-to-end tests (desktop 1440, tablet 820, phone 390) on a fresh, fictional demo store with sign-in required |
 | `npm run build && E2E_SERVER=prod npm run test:e2e` | Same tests against the production build |
 | `npm run audit:responsive -- <url> <dir> <paths…>` | Screenshots at 320–1920 px and horizontal-overflow check |
@@ -108,7 +114,7 @@ The tests use Google Chrome (`PW_CHANNEL=""` to use Playwright's Chromium instea
 
 Vercel or any Node host: set the environment variables (Supabase mode for real use), then `npm run build && npm start`. PDF and image generation run in the Node runtime and read the bundled fonts from `src/lib/pdf/fonts` and images from `public/`.
 
-Use a **preview deployment** to test changes; promote to production only after checking sign-in, saving, PDF/images and WhatsApp sharing on a real phone.
+Follow [`docs/PRODUCTION.md`](docs/PRODUCTION.md). Use a **preview deployment** to test changes; promote to production only after checking sign-in, saving, PDF/images and WhatsApp sharing on a real phone.
 
 ## Project structure
 

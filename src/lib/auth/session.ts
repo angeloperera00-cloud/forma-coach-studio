@@ -4,7 +4,7 @@ import { promises as fs } from "node:fs";
 import path from "node:path";
 import { cookies } from "next/headers";
 import type { User } from "@supabase/supabase-js";
-import { coachEmail, localCredentials, SESSION_COOKIE, SESSION_DAYS, supabaseAuthConfig, loginRequired, DEMO_CREDENTIALS } from "./config";
+import { coachEmail, localCredentials, SESSION_COOKIE, SESSION_DAYS, supabaseAuthConfig, loginRequired, DEMO_CREDENTIALS, realDataConfigured } from "./config";
 import { safeEqual, signToken, verifyToken } from "./token";
 import { supabaseUserClient } from "./supabase";
 import { loadAccount, type CoachAccount, type CoachRole } from "./accounts";
@@ -24,6 +24,9 @@ const g = globalThis as unknown as { __formaAuthSecret?: string };
 /** AUTH_SECRET from the environment, or (demo mode only) a random secret persisted in .demo-data/. */
 export async function localSecret(): Promise<string> {
   if (process.env.AUTH_SECRET && process.env.AUTH_SECRET.length >= 32) return process.env.AUTH_SECRET;
+  // Real client data: never sign sessions with a generated secret (it would differ between server
+  // instances and live in a temporary folder). Fail closed with a clear message instead.
+  if (realDataConfigured()) throw new Error("AUTH_SECRET mancante o troppo corto (minimo 32 caratteri): impostalo nelle variabili d'ambiente.");
   if (g.__formaAuthSecret) return g.__formaAuthSecret;
   const file = path.join(await demoDataDir(), "auth-secret");
   try {
