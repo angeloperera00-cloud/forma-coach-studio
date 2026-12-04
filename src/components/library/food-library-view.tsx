@@ -61,14 +61,16 @@ export function FoodLibraryView({ foods }: { foods: Food[] }) {
     <>
       <Topbar
         title={t("Libreria alimenti")}
-        breadcrumbs={[{ label: t("Libreria alimenti") }]}
+        breadcrumbs={[{ label: t("Altro"), href: "/altro" }, { label: t("Libreria alimenti") }]}
+        backHref="/altro"
+        backLabel={t("Torna ad Altro")}
         actions={
           <>
             <Button variant="outline" onClick={() => setRecipeForm({ open: true, recipe: null })} className="max-sm:hidden">
               <ChefHat /> {t("Nuova ricetta")}
             </Button>
             <Button onClick={() => setFoodForm({ open: true, food: null })}>
-              <Plus /> <span className="max-sm:hidden">{t("Nuovo alimento")}</span>
+              <Plus /> <span className="max-sm:sr-only">{t("Nuovo alimento")}</span>
             </Button>
           </>
         }

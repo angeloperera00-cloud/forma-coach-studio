@@ -17,14 +17,16 @@ const inter = localFont({
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getI18n();
   return {
-    title: { default: "Forma — Coach Studio", template: "%s · Forma" },
-    description: t("Schede di allenamento, piani alimentari e progressi dei tuoi clienti in un unico studio."),
-    applicationName: "Forma",
+    title: { default: "tonia. — Personal Trainer Studio", template: "%s · tonia." },
+    description: t("Schede di allenamento e schede alimentari da creare e condividere su WhatsApp."),
+    applicationName: "tonia.",
+    appleWebApp: { capable: true, title: "tonia.", statusBarStyle: "default" },
+    formatDetection: { telephone: false },
   };
 }
 
 export const viewport: Viewport = {
-  themeColor: "#f8faf8",
+  themeColor: "#ffffff",
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",

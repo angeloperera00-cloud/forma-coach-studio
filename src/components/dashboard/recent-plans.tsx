@@ -24,7 +24,7 @@ export function RecentPlans({ plans, className }: { plans: RecentPlan[]; classNa
     <Panel className={cn("flex flex-col lg:self-start", className)}>
       <PanelHeader
         title={t("Piani recenti")}
-        description={t("Le ultime schede e i piani alimentari modificati")}
+        description={t("Le ultime schede modificate")}
         actions={
           <Segmented
             aria-label={t("Filtra piani")}
@@ -89,7 +89,7 @@ export function RecentPlans({ plans, className }: { plans: RecentPlan[]; classNa
           <Link href="/workouts">{t("Tutte le schede")}</Link>
         </Button>
         <Button asChild variant="ghost" size="sm">
-          <Link href="/nutrition">{t("Tutti i piani alimentari")}</Link>
+          <Link href="/nutrition">{t("Tutte le schede alimentari")}</Link>
         </Button>
       </div>
     </Panel>

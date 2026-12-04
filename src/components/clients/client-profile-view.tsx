@@ -10,6 +10,7 @@ import {
   Dumbbell,
   LayoutGrid,
   Mail,
+  MessageCircle,
   MoreHorizontal,
   NotebookPen,
   Pencil,
@@ -29,7 +30,8 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/input";
 import { Avatar, Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/misc";
-import { ClientStatusBadge, EmptyState, Panel, PanelHeader } from "@/components/common/basics";
+import { ClientStatusBadge, EmptyState, Panel, PanelHeader, PlanStatusBadge } from "@/components/common/basics";
+import { whatsappNumber } from "@/lib/whatsapp";
 import { ActivityIcon } from "@/components/common/activity-icon";
 import { RelativeTime } from "@/components/common/relative-time";
 import { useConfirm } from "@/components/common/confirm";
@@ -47,8 +49,8 @@ import { msg } from "@/lib/i18n/core";
 
 const TABS = [
   { value: "panoramica", label: msg("Panoramica"), icon: LayoutGrid },
-  { value: "allenamenti", label: msg("Allenamenti"), icon: Dumbbell },
-  { value: "nutrizione", label: msg("Nutrizione"), icon: Salad },
+  { value: "allenamenti", label: msg("Schede"), icon: Dumbbell },
+  { value: "nutrizione", label: msg("Alimentazione"), icon: Salad },
   { value: "progressi", label: msg("Progressi"), icon: TrendingUp },
   { value: "appuntamenti", label: msg("Appuntamenti"), icon: CalendarClock },
   { value: "note", label: msg("Note coach"), icon: NotebookPen },
@@ -99,6 +101,7 @@ export function ClientProfileView(props: Props) {
         title={name}
         breadcrumbs={[{ label: t("Clienti"), href: "/clients" }, { label: name }]}
         backHref="/clients"
+        backLabel={t("Torna ai clienti")}
         actions={
           <>
             <Button variant="outline" onClick={() => setEditOpen(true)} className="max-lg:hidden">
@@ -106,7 +109,7 @@ export function ClientProfileView(props: Props) {
             </Button>
             <Button asChild>
               <Link href={`/workouts/new?client=${client.id}`}>
-                <Plus /> <span className="max-sm:hidden">{t("Nuova scheda")}</span>
+                <Plus /> <span className="max-sm:sr-only">{t("Nuova scheda")}</span>
               </Link>
             </Button>
           </>
@@ -137,19 +140,26 @@ export function ClientProfileView(props: Props) {
                     </a>
                   </Button>
                 )}
-                {client.phone && (
-                  <Button asChild variant="subtle" size="sm">
-                    <a href={`tel:${client.phone.replace(/\s/g, "")}`}>
-                      <Phone /> {client.phone}
-                    </a>
-                  </Button>
-                )}
+                {client.phone &&
+                  (whatsappNumber(client.phone) ? (
+                    <Button asChild variant="subtle" size="sm">
+                      <a href={`https://wa.me/${whatsappNumber(client.phone)}`} target="_blank" rel="noopener noreferrer" aria-label={`Apri la chat WhatsApp con ${name} (${client.phone})`}>
+                        <MessageCircle /> {client.phone}
+                      </a>
+                    </Button>
+                  ) : (
+                    <Button asChild variant="subtle" size="sm">
+                      <a href={`tel:${client.phone.replace(/\s/g, "")}`}>
+                        <Phone /> {client.phone}
+                      </a>
+                    </Button>
+                  ))}
               </div>
             </div>
             <div className="flex gap-2 md:self-start">
               <Button asChild variant="secondary">
                 <Link href={`/nutrition/new?client=${client.id}`}>
-                  <Salad /> {t("Nuovo piano")}
+                  <Salad /> Nuova scheda alimentare
                 </Link>
               </Button>
               <ClientActionsMenu
@@ -184,6 +194,7 @@ export function ClientProfileView(props: Props) {
                   <CurrentPlan kind="workout" plan={workouts.find((w) => w.status === "published") ?? workouts.find((w) => w.status === "draft") ?? null} clientId={client.id} />
                   <CurrentPlan kind="nutrition" plan={nutrition.find((n) => n.status === "published") ?? nutrition.find((n) => n.status === "draft") ?? null} clientId={client.id} />
                 </div>
+                <SheetsHistory workouts={workouts} nutrition={nutrition} onShowAll={changeTab} />
                 <Panel>
                   <PanelHeader
                     title={t("Peso")}
@@ -258,17 +269,17 @@ export function ClientProfileView(props: Props) {
                     <InfoRow label={t("Sesso")} value={client.gender ? t(GENDER_LABELS[client.gender]) : null} />
                     <InfoRow label={t("Altezza")} value={client.heightCm ? `${fmt.number(client.heightCm)} cm` : null} />
                     <InfoRow label={t("Email")} value={client.email} />
-                    <InfoRow label={t("Telefono")} value={client.phone} />
+                    <InfoRow label="Numero WhatsApp" value={client.phone} />
                     <InfoRow label={t("Inizio percorso")} value={fmt.dayKey(client.startDate)} />
                   </dl>
                 </Panel>
                 <Panel>
-                  <PanelHeader title={t("Obiettivi")} />
+                  <PanelHeader title="Obiettivo e note" />
                   <div className="px-5 pb-5 md:px-6">
                     <Badge variant="success" className="mb-2">
                       <Target /> {t(GOAL_LABELS[client.goal])}
                     </Badge>
-                    <p className="text-[13.5px] leading-relaxed text-muted-foreground">{client.goalDetails ?? t("Aggiungi i dettagli dell'obiettivo dalla modifica del profilo.")}</p>
+                    <p className="text-[13.5px] leading-relaxed text-muted-foreground">{client.goalDetails ?? "Nessuna nota. Puoi aggiungerla da “Modifica”."}</p>
                   </div>
                 </Panel>
                 <Panel>
@@ -325,11 +336,11 @@ export function ClientProfileView(props: Props) {
 
           <TabsContent value="nutrizione" className="mt-5">
             <PlanList
-              empty={t("Nessun piano alimentare per questo cliente")}
+              empty={t("Nessuna scheda alimentare per questo cliente")}
               cta={
                 <Button asChild>
                   <Link href={`/nutrition/new?client=${client.id}`}>
-                    <Plus /> {t("Nuovo piano alimentare")}
+                    <Plus /> {t("Nuova scheda alimentare")}
                   </Link>
                 </Button>
               }
@@ -396,15 +407,15 @@ function InfoRow({ label, value }: { label: string; value: string | null }) {
 }
 
 function CurrentPlan({ kind, plan, clientId }: { kind: "workout" | "nutrition"; plan: WorkoutPlanSummary | NutritionPlanSummary | null; clientId: string }) {
-  const { tn, fmt, t } = useI18n();
+  const { tn, t } = useI18n();
   const isWorkout = kind === "workout";
   return (
-    <Panel className={cn("flex min-w-0 flex-col gap-3 p-5", isWorkout ? "bg-forest text-white" : "bg-[#eef3ec]")}>
+    <Panel className={cn("flex min-w-0 flex-col gap-3 p-5", isWorkout ? "bg-forest text-white" : "bg-tile")}>
       <div className="flex items-center gap-3">
         <span className={cn("grid size-10 place-items-center rounded-xl", isWorkout ? "bg-white/12" : "bg-card text-primary")}>
           {isWorkout ? <Dumbbell className="size-5" /> : <Salad className="size-5" />}
         </span>
-        <div className={cn("text-[12.5px] font-medium", isWorkout ? "text-white/70" : "text-muted-foreground")}>{isWorkout ? t("Scheda attuale") : t("Piano alimentare attuale")}</div>
+        <div className={cn("text-[12.5px] font-medium", isWorkout ? "text-white/70" : "text-muted-foreground")}>{isWorkout ? t("Scheda attuale") : t("Scheda alimentare attuale")}</div>
       </div>
       {plan ? (
         <>
@@ -413,7 +424,7 @@ function CurrentPlan({ kind, plan, clientId }: { kind: "workout" | "nutrition"; 
             <div className={cn("text-[13px]", isWorkout ? "text-white/70" : "text-muted-foreground")}>
               {"weekdays" in plan
                 ? `${tn("{n} giorno", "{n} giorni", plan.weekdays.length)} · ${tn("{n} esercizio", "{n} esercizi", plan.exerciseCount)} · ${plan.status === "published" ? t("pubblicata") : t("bozza")}`
-                : `${tn("{n} giorno", "{n} giorni", plan.daysWithMeals.length)} · ${plan.avgKcal ? t("{kcal} kcal/die", { kcal: fmt.number(plan.avgKcal) }) : t("valori n/d")} · ${plan.status === "published" ? t("pubblicato") : t("bozza")}`}
+                : `${tn("{n} giorno", "{n} giorni", plan.daysWithMeals.length)} · ${plan.mealCount === 1 ? "1 alimento" : `${plan.mealCount} alimenti`} · ${plan.status === "published" ? "pubblicata" : "bozza"}`}
             </div>
           </div>
           <div className="mt-auto flex gap-2">
@@ -429,7 +440,7 @@ function CurrentPlan({ kind, plan, clientId }: { kind: "workout" | "nutrition"; 
         </>
       ) : (
         <>
-          <p className={cn("text-[13.5px]", isWorkout ? "text-white/75" : "text-muted-foreground")}>{isWorkout ? t("Nessuna scheda assegnata.") : t("Nessun piano assegnato.")}</p>
+          <p className={cn("text-[13.5px]", isWorkout ? "text-white/75" : "text-muted-foreground")}>{isWorkout ? t("Nessuna scheda assegnata.") : "Nessuna scheda alimentare assegnata."}</p>
           <Button asChild size="sm" variant={isWorkout ? "secondary" : "default"} className="mt-auto self-start">
             <Link href={`/${isWorkout ? "workouts" : "nutrition"}/new?client=${clientId}`}>
               <Plus /> {t("Crea")}
@@ -564,5 +575,50 @@ function Sparkline({ values, className }: { values: number[]; className?: string
       <path d={`${d} L100,100 L0,100 Z`} fill="var(--primary)" opacity="0.08" />
       <path d={d} fill="none" stroke="var(--primary)" strokeWidth="2" vectorEffect="non-scaling-stroke" strokeLinejoin="round" strokeLinecap="round" />
     </svg>
+  );
+}
+
+/** Every sheet of the client, newest first (workout and nutrition together). */
+function SheetsHistory({ workouts, nutrition, onShowAll }: { workouts: WorkoutPlanSummary[]; nutrition: NutritionPlanSummary[]; onShowAll: (tab: string) => void }) {
+  const rows = [
+    ...workouts.map((w) => ({ id: w.id, kind: "workout" as const, name: w.name, status: w.status, updatedAt: w.updatedAt })),
+    ...nutrition.map((n) => ({ id: n.id, kind: "nutrition" as const, name: n.name, status: n.status, updatedAt: n.updatedAt })),
+  ].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  const shown = rows.slice(0, 8);
+  return (
+    <Panel>
+      <PanelHeader title="Storico schede" description={rows.length === 1 ? "1 scheda" : `${rows.length} schede`} />
+      {rows.length === 0 ? (
+        <EmptyState compact emoji="clipboard" title="Nessuna scheda per questo cliente" description="Le schede di allenamento e alimentari che crei compariranno qui." />
+      ) : (
+        <ul className="divide-y px-2 pb-2">
+          {shown.map((r) => (
+            <li key={`${r.kind}-${r.id}`}>
+              <Link href={`/${r.kind === "workout" ? "workouts" : "nutrition"}/${r.id}`} className="flex items-center gap-3 rounded-2xl px-3 py-2.5 outline-none hover:bg-muted focus-visible:ring-[3px] focus-visible:ring-ring/30">
+                <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-pale text-primary">{r.kind === "workout" ? <Dumbbell className="size-[18px]" /> : <Salad className="size-[18px]" />}</span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[14px] font-semibold">{r.name}</span>
+                  <span className="block text-[12.5px] text-muted-foreground">{r.kind === "workout" ? "Allenamento" : "Alimentazione"}</span>
+                </span>
+                <span className="flex shrink-0 flex-col items-end gap-1 text-[12px] text-muted-foreground">
+                  <PlanStatusBadge status={r.status} kind={r.kind} size="sm" />
+                  <RelativeTime date={r.updatedAt} />
+                </span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+      {rows.length > shown.length && (
+        <div className="flex gap-2 border-t px-5 py-3 text-[13px] md:px-6">
+          <Button variant="link" size="sm" onClick={() => onShowAll("allenamenti")}>
+            Tutte le schede di allenamento
+          </Button>
+          <Button variant="link" size="sm" onClick={() => onShowAll("nutrizione")}>
+            Tutte le schede alimentari
+          </Button>
+        </div>
+      )}
+    </Panel>
   );
 }

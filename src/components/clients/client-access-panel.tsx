@@ -52,7 +52,7 @@ export function ClientAccessPanel({ client, access }: { client: Client; access: 
       <PanelHeader title={t("Accesso cliente")} actions={status} />
       <div className="flex flex-col gap-3 px-5 pb-5 md:px-6">
         <p className="text-[13px] leading-relaxed text-muted-foreground">
-          {t("Il cliente accede con la sua email o il suo telefono e vede solo le schede e i piani pubblicati, senza poterli modificare.")}
+          {"Il cliente accede con la sua email o il suo telefono e vede solo le schede pubblicate, senza poterle modificare."}
         </p>
 
         {!access.available ? (
@@ -118,7 +118,7 @@ export function ClientAccessPanel({ client, access }: { client: Client; access: 
                 onClick={async () => {
                   const ok = await confirm({
                     title: t("Revocare l'accesso?"),
-                    description: t("Il cliente non potrà più vedere schede e piani finché non lo inviti di nuovo."),
+                    description: "Il cliente non potrà più vedere le sue schede finché non lo inviti di nuovo.",
                     confirmLabel: t("Revoca accesso"),
                     destructive: true,
                   });

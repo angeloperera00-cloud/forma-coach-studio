@@ -3,7 +3,7 @@
 import { z } from "zod";
 import { AppError, getRepository } from "@/lib/data";
 import { syncReminders } from "@/lib/data/reminders";
-import { coachProfileInput, idSchema } from "@/lib/domain/schemas";
+import { coachPreferencesInput, coachProfileInput, idSchema } from "@/lib/domain/schemas";
 import type { Activity, CoachProfile, SearchItem } from "@/lib/domain/types";
 import { GOAL_LABELS, MUSCLE_LABELS } from "@/lib/domain/constants";
 import { handle, refreshAll, type ActionResult } from "./utils";
@@ -14,6 +14,16 @@ export async function updateCoachAction(raw: unknown): Promise<ActionResult<Coac
   return handle(async () => {
     const coach = await getRepository().updateCoach(coachProfileInput.parse(raw));
     refreshAll();
+    return coach;
+  });
+}
+
+/** Saves the WhatsApp message proposed when sharing (it can still be edited before every send). */
+export async function saveShareMessageAction(kind: unknown, message: unknown): Promise<ActionResult<CoachProfile>> {
+  return handle(async () => {
+    const k = z.enum(["workout", "nutrition"]).parse(kind);
+    const parsed = coachPreferencesInput.shape.shareMessageWorkout.parse(message);
+    const coach = await getRepository().updatePreferences(k === "workout" ? { shareMessageWorkout: parsed } : { shareMessageNutrition: parsed });
     return coach;
   });
 }
@@ -65,7 +75,7 @@ export async function getSearchIndexAction(): Promise<ActionResult<SearchItem[]>
       repo.listClients(),
       repo.listWorkoutPlans(),
       repo.listNutritionPlans(),
-      repo.listExercises(),
+      repo.listExercises({ includeHidden: true }),
       repo.listFoods(),
     ]);
     const name = new Map(clients.map((c) => [c.id, `${c.firstName} ${c.lastName}`]));

@@ -3,6 +3,7 @@ import type {
   Appointment,
   Client,
   ClientNote,
+  CoachPreferences,
   CoachProfile,
   DataMode,
   Exercise,
@@ -41,6 +42,10 @@ export class AppError extends Error {
 export class NotFoundError extends AppError {}
 export class ConflictError extends AppError {}
 
+/** Shown when a feature needs supabase/migrations/20261204000000_tonia.sql. */
+export const SCHEMA_UPDATE_MESSAGE =
+  "Per usare questa funzione il database deve essere aggiornato: esegui la migrazione supabase/migrations/20261204000000_tonia.sql (vedi README).";
+
 /** A food row as persisted. Recipes arrive with nutrition already computed from their ingredients. */
 export type FoodRecord = Omit<Food, "id" | "createdAt" | "updatedAt">;
 
@@ -73,6 +78,7 @@ export interface Repository {
 
   getCoach(): Promise<CoachProfile>;
   updateCoach(input: CoachProfileInput): Promise<CoachProfile>;
+  updatePreferences(prefs: Partial<CoachPreferences>): Promise<CoachProfile>;
 
   listClients(): Promise<Client[]>;
   getClient(id: string): Promise<Client | null>;
@@ -85,7 +91,8 @@ export interface Repository {
   createClientNote(clientId: string, body: string): Promise<ClientNote>;
   deleteClientNote(id: string): Promise<void>;
 
-  listExercises(): Promise<Exercise[]>;
+  /** Library exercises; `includeHidden` also returns exercises created only for a sheet. */
+  listExercises(opts?: { includeHidden?: boolean }): Promise<Exercise[]>;
   getExercise(id: string): Promise<Exercise | null>;
   createExercise(input: ExerciseInput): Promise<Exercise>;
   updateExercise(id: string, input: ExerciseInput): Promise<Exercise>;

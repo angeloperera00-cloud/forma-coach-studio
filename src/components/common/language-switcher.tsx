@@ -29,7 +29,7 @@ export function LanguageSwitcher({ locale, className }: { locale: Locale; classN
           }
           className={cn(
             "h-7 rounded-lg px-2.5 text-[12.5px] font-semibold uppercase transition-colors",
-            l === locale ? "bg-card text-forest shadow-[0_1px_3px_rgb(18_62_48/0.1)]" : "text-muted-foreground hover:text-foreground",
+            l === locale ? "bg-card text-forest shadow-[0_1px_3px_rgb(20_20_30/0.1)]" : "text-muted-foreground hover:text-foreground",
           )}
         >
           {l}

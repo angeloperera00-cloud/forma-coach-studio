@@ -81,7 +81,9 @@ export function CalendarView({ month, grid, today, initialSelected, appointments
     <>
       <Topbar
         title={t("Calendario")}
-        breadcrumbs={[{ label: t("Monitoraggio") }]}
+        breadcrumbs={[{ label: t("Altro"), href: "/altro" }, { label: t("Calendario") }]}
+        backHref="/altro"
+        backLabel={t("Torna ad Altro")}
         actions={
           <Button onClick={() => openNew(selected)} className="max-sm:hidden">
             <CalendarPlus /> {t("Nuovo appuntamento")}
@@ -94,7 +96,7 @@ export function CalendarView({ month, grid, today, initialSelected, appointments
         }
       />
       <PageContainer>
-        <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_380px]">
+        <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_380px]">
           {/* ------------------------------ month grid ------------------------------ */}
           <Panel className="overflow-hidden">
             <div className="flex flex-wrap items-center justify-between gap-3 px-4 pt-4 pb-3 md:px-6 md:pt-5">

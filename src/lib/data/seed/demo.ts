@@ -19,7 +19,8 @@ import type { ActivityType, AppointmentStatus, AppointmentType, Gender, Goal, Me
 import { MEAL_SLOTS } from "@/lib/domain/constants";
 import { buildExerciseLibrary, buildFoodLibrary, exerciseId, foodId } from "./library";
 import { seedUuid } from "@/lib/id";
-import { mealFieldsFromFood } from "@/lib/domain/nutrition";
+import { mealFieldsFromFood, normalizeNutritionSettings } from "@/lib/domain/nutrition";
+import { reindexDays, sortDays } from "@/lib/domain/workout";
 import { addDaysToKey, dayKeyOf, zonedToUtc } from "@/lib/datetime";
 import { round } from "@/lib/utils";
 
@@ -38,7 +39,31 @@ export interface DemoDb {
   activity: Activity[];
 }
 
-export const DEMO_DB_VERSION = 2;
+export const DEMO_DB_VERSION = 3;
+
+export const DEFAULT_PREFERENCES = { favoriteExerciseIds: [] as string[], shareMessageWorkout: null, shareMessageNutrition: null };
+
+/**
+ * Upgrades a store written by an older version in place (never discards the coach's data):
+ * v2 → v3 adds training-day positions, advanced options, nutrition days/meals, alternatives,
+ * nullable food values, exercise/food notes and coach preferences.
+ */
+export function upgradeDemoDb(db: DemoDb): DemoDb {
+  if (db.version >= DEMO_DB_VERSION) return db;
+  db.coach = { ...db.coach, preferences: { ...DEFAULT_PREFERENCES, ...(db.coach.preferences ?? {}) } };
+  db.exercises = db.exercises.map((e) => ({ ...e, notes: e.notes ?? null, hidden: e.hidden ?? false }));
+  db.foods = db.foods.map((f) => ({ ...f, notes: f.notes ?? null, preparation: f.preparation ?? null }));
+  db.workoutPlans = db.workoutPlans.map((p) => ({
+    ...p,
+    days: reindexDays(sortDays(p.days)).map((d) => ({ ...d, exercises: d.exercises.map((e) => ({ ...e, rpe: e.rpe ?? null, rir: e.rir ?? null })) })),
+  }));
+  db.nutritionPlans = db.nutritionPlans.map((p) => {
+    const meals = p.meals.map((m) => ({ ...m, alternative: m.alternative ?? false }));
+    return { ...p, meals, settings: normalizeNutritionSettings(p.settings, meals) };
+  });
+  db.version = DEMO_DB_VERSION;
+  return db;
+}
 
 const cid = (key: string) => seedUuid(`client:${key}`);
 
@@ -326,16 +351,17 @@ export function createDemoData(now = new Date()): DemoDb {
   const today = dayKeyOf(now);
 
   const coach: CoachProfile = {
-    fullName: "Luca Ferraro",
-    email: "luca@formastudio.it",
-    phone: "+39 333 123 4567",
-    studioName: "Forma Studio",
-    bio: "Personal trainer e preparatore atletico. Ricomposizione corporea, forza e benessere a lungo termine.",
+    fullName: "Tonia",
+    email: null,
+    phone: null,
+    studioName: "Tonia – Personal Trainer",
+    bio: "Personal trainer. Allenamento, ricomposizione corporea e benessere a lungo termine.",
     avatarUrl: null,
     defaultSets: 3,
     defaultReps: "10",
     defaultRestSeconds: 90,
-    pdfFooter: "Programma personale preparato da Luca Ferraro — Forma Studio. Contattami prima di modificare carichi o esercizi.",
+    pdfFooter: "Programma personale preparato da Tonia – Personal Trainer. Per dubbi o modifiche, contattami.",
+    preferences: { ...DEFAULT_PREFERENCES },
     updatedAt: nowIso,
   };
 
@@ -373,9 +399,9 @@ export function createDemoData(now = new Date()): DemoDb {
       publishedAt: p.status === "draft" ? null : updatedAt,
       createdAt: ago(p.updatedHoursAgo * 60 + 60 * 24 * 3),
       updatedAt,
-      days: p.days.map((d) => ({
+      days: p.days.map((d, position) => ({
         id: seedUuid(`workout:${p.key}:day:${d.weekday}`),
-        weekday: d.weekday,
+        weekday: position,
         title: d.title,
         category: d.category,
         goal: d.goal,
@@ -391,6 +417,8 @@ export function createDemoData(now = new Date()): DemoDb {
           tempo: tempo ?? null,
           notes: notes ?? null,
           supersetId: superset ? seedUuid(`superset:${p.key}:${superset}`) : null,
+          rpe: null,
+          rir: null,
         })),
       })),
     };
@@ -417,6 +445,7 @@ export function createDemoData(now = new Date()): DemoDb {
             ...fields,
             name: nameOverride ?? fields.name,
             notes: null,
+            alternative: false,
           });
         });
       });
@@ -430,6 +459,7 @@ export function createDemoData(now = new Date()): DemoDb {
       status: p.status,
       weekStart: null,
       targets: p.targets,
+      settings: normalizeNutritionSettings(null, meals),
       publishedAt: p.status === "published" ? updatedAt : null,
       createdAt: ago(p.updatedHoursAgo * 60 + 60 * 24 * 2),
       updatedAt,

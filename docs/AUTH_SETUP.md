@@ -17,10 +17,11 @@ A button whose provider is not enabled in Supabase shows “non ancora configura
 
 ## 0. Before you start
 
-1. Run **all three** migrations, in order (SQL Editor or `supabase db push`):
+1. Run **all four** migrations, in order (SQL Editor or `supabase db push`):
    - `supabase/migrations/20261115000000_forma_init.sql`
    - `supabase/migrations/20261116000000_multi_coach_auth.sql`
    - `supabase/migrations/20261117000000_client_access.sql`
+   - `supabase/migrations/20261204000000_tonia.sql` (additive: custom meals, alternatives, advanced options; safe to re-run)
 2. Run `supabase/seed.sql` (shared exercise/food library).
 3. Set these on Vercel (Project → Settings → Environment Variables) and in `.env.local`:
 
@@ -64,7 +65,7 @@ A button whose provider is not enabled in Supabase shows “non ancora configura
 ## 2. Google
 
 1. [console.cloud.google.com](https://console.cloud.google.com) → create/select a project.
-2. **APIs & Services → OAuth consent screen** (Google Auth Platform): External, app name “Forma”, support email, and the authorized domain `vercel.app` (or your own domain). Scopes: `openid`, `email`, `profile`. Publish the app when you go live.
+2. **APIs & Services → OAuth consent screen** (Google Auth Platform): External, app name “Tonia”, support email, and the authorized domain `vercel.app` (or your own domain). Scopes: `openid`, `email`, `profile`. Publish the app when you go live.
 3. **Clients → Create client → Web application**
    - Authorized JavaScript origins: `https://forma-coach-studio.vercel.app`
    - Authorized redirect URIs: `https://<ref>.supabase.co/auth/v1/callback`

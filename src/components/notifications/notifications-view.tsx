@@ -79,7 +79,9 @@ export function NotificationsView({ items, initialFilter }: { items: Activity[];
     <>
       <Topbar
         title={t("Notifiche")}
-        breadcrumbs={[{ label: t("Monitoraggio") }]}
+        breadcrumbs={[{ label: t("Altro"), href: "/altro" }, { label: t("Notifiche") }]}
+        backHref="/altro"
+        backLabel={t("Torna ad Altro")}
         actions={
           <>
             <Button variant="ghost" onClick={deleteRead} disabled={readCount === 0 || pending} className="max-md:hidden">

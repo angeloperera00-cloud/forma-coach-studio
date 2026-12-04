@@ -8,36 +8,70 @@ import {
   DndContext,
   KeyboardSensor,
   PointerSensor,
+  TouchSensor,
   useSensor,
   useSensors,
   type Announcements,
   type DragEndEvent,
   type UniqueIdentifier,
 } from "@dnd-kit/core";
-import { SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy } from "@dnd-kit/sortable";
+import { SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { restrictToVerticalAxis } from "@dnd-kit/modifiers";
-import { CalendarDays, ChevronDown, Copy, FileDown, MoreHorizontal, Plus, Save, Send, Share, Trash2, Undo2, CheckCircle2, ImageDown } from "lucide-react";
-import type { ClientOption, Exercise, WorkoutPlan } from "@/lib/domain/types";
-import { GOALS, GOAL_LABELS, WEEKDAY_LABELS, WEEKDAY_SHORT, WORKOUT_CATEGORIES, WORKOUT_CATEGORY_LABELS } from "@/lib/domain/constants";
-import { estimateDayMinutes, supersetInfo } from "@/lib/domain/workout";
+import { CSS } from "@dnd-kit/utilities";
+import {
+  ArrowDown,
+  ArrowUp,
+  CheckCircle2,
+  ChevronRight,
+  CircleDashed,
+  Copy,
+  Eye,
+  FilePlus2,
+  GripVertical,
+  MessageCircle,
+  MoreHorizontal,
+  Pencil,
+  Plus,
+  Redo2,
+  Save,
+  Trash2,
+  Undo2,
+  } from "lucide-react";
+import type { ClientOption, Exercise, WorkoutDay, WorkoutPlan } from "@/lib/domain/types";
+import { MAX_DAYS } from "@/lib/domain/constants";
+import { dayLabel, prescription, supersetInfo, supersetKind, type SupersetInfo } from "@/lib/domain/workout";
 import { deleteWorkoutPlanAction, duplicateWorkoutPlanAction, saveWorkoutPlanAction } from "@/lib/actions/workouts";
+import { toggleFavoriteExerciseAction } from "@/lib/actions/library";
+import { workoutImageParts } from "@/lib/export/parts";
+import { DEFAULT_SHARE_MESSAGE } from "@/lib/whatsapp";
 import { uuid } from "@/lib/id";
 import { cn } from "@/lib/utils";
-import { Topbar, PageContainer } from "@/components/shell/topbar";
+import { Topbar } from "@/components/shell/topbar";
 import { Button } from "@/components/ui/button";
-import { Field, Input, Textarea } from "@/components/ui/input";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger, Select } from "@/components/ui/menus";
-import { Sheet, SheetBody, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/overlays";
+import { Textarea } from "@/components/ui/input";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/menus";
+import { Sheet, SheetContent, SheetTitle } from "@/components/ui/overlays";
 import { ClientPicker } from "@/components/common/client-picker";
-import { EmptyState, PlanStatusBadge } from "@/components/common/basics";
+import { Thumb } from "@/components/common/basics";
 import { useConfirm } from "@/components/common/confirm";
-import { ExportMenu, downloadFile, exportUrl, safeFilename, useUnsavedChangesGuard, withExtension, type ExportFormat } from "@/components/editor/shared";
-import { ExerciseCard } from "./exercise-card";
-import { ExerciseLibraryPanel } from "./exercise-library-panel";
-import { WorkoutSummary, WorkoutSummaryStrip } from "./workout-summary";
-import { toWorkoutInput, useWorkoutEditor, type Defaults } from "./use-workout-editor";
-import { useI18n } from "@/lib/i18n/client";
-import { msg } from "@/lib/i18n/core";
+import { QuickClientDialog } from "@/components/clients/quick-client-dialog";
+import { SaveIndicator, clearDraft, readDraft, useAutosave } from "@/components/editor/autosave";
+import { useUndoShortcuts } from "@/components/editor/use-history";
+import { DuplicateDialog, StatusPill, StepLabel, TemplateStrip, useSaveBeforeLeave } from "@/components/editor/editor-ui";
+import { ShareDialog } from "@/components/share/share-dialog";
+import { useMediaQuery } from "@/lib/hooks/use-media-query";
+import { ExercisePicker } from "./exercise-picker";
+import { ExerciseDetails } from "./exercise-details";
+import { WorkoutPreview } from "./workout-preview";
+import { contentSnapshot, toWorkoutInput, useWorkoutEditor, type Defaults, type ExercisePatch } from "./use-workout-editor";
+
+export interface TemplateOption {
+  id: string;
+  name: string;
+  clientName: string | null;
+  days: number;
+  exercises: number;
+}
 
 interface Props {
   initialPlan: WorkoutPlan;
@@ -45,659 +79,874 @@ interface Props {
   exercises: Exercise[];
   clients: ClientOption[];
   defaults: Defaults;
+  favorites: string[];
+  shareMessage: string | null;
+  templates: TemplateOption[];
 }
 
-type Busy = null | "draft" | "published" | "export" | "other";
+const DEFAULT_NAME = "Nuova scheda";
+const autoName = (c: ClientOption | null | undefined) => (c ? `Scheda ${c.firstName}` : DEFAULT_NAME);
 
-export function WorkoutEditor({ initialPlan, isNew, exercises, clients, defaults }: Props) {
-  const { t } = useI18n();
+export function WorkoutEditor({ initialPlan, isNew: initiallyNew, exercises: initialExercises, clients: clientProps, defaults, favorites: initialFavorites, shareMessage, templates }: Props) {
   const router = useRouter();
   const confirm = useConfirm();
-  const { state, dispatch, dirty, day } = useWorkoutEditor(initialPlan, isNew);
-  const { plan, activeDay } = state;
-  const byId = React.useMemo(() => new Map(exercises.map((e) => [e.id, e])), [exercises]);
-  const [busy, setBusy] = React.useState<Busy>(null);
-  const [library, setLibrary] = React.useState<{ open: boolean; replace: string | null }>({ open: false, replace: null });
-  const [highlight, setHighlight] = React.useState<string | null>(null);
-  const [errors, setErrors] = React.useState<{ name?: string; client?: string }>({});
-  const [dayEditorOpen, setDayEditorOpen] = React.useState(false);
-  const nameRef = React.useRef<HTMLInputElement>(null);
-  const searchRef = React.useRef<HTMLDivElement>(null);
-  const { dialog } = useUnsavedChangesGuard(dirty);
+  const isDesktop = useMediaQuery("(min-width: 1024px)");
+  const { state, dispatch, days, day, exercise, canUndo, canRedo, undo, redo } = useWorkoutEditor(initialPlan);
+  const { plan } = state;
 
+  const [isNew, setIsNew] = React.useState(initiallyNew);
+  const [extraExercises, setExtraExercises] = React.useState<Exercise[]>([]);
+  const [extraClients, setExtraClients] = React.useState<ClientOption[]>([]);
+  const [favorites, setFavorites] = React.useState(() => new Set(initialFavorites));
+  const [picker, setPicker] = React.useState<{ open: boolean; replace: string | null }>({ open: false, replace: null });
+  const [detailsOpen, setDetailsOpen] = React.useState(false);
+  const [preview, setPreview] = React.useState(false);
+  const [share, setShare] = React.useState<{ open: boolean; exerciseId: string | null }>({ open: false, exerciseId: null });
+  const [quickClient, setQuickClient] = React.useState<{ open: boolean; name: string }>({ open: false, name: "" });
+  const [duplicateFor, setDuplicateFor] = React.useState(false);
+  const [busy, setBusy] = React.useState<null | "duplicate" | "delete" | "save">(null);
+  const dayNameRef = React.useRef<HTMLInputElement>(null);
+
+  const exercises = React.useMemo(() => {
+    const map = new Map(initialExercises.map((e) => [e.id, e]));
+    for (const e of extraExercises) if (!map.has(e.id)) map.set(e.id, e);
+    return [...map.values()];
+  }, [initialExercises, extraExercises]);
+  const byId = React.useMemo(() => new Map(exercises.map((e) => [e.id, e])), [exercises]);
+  const clients = React.useMemo(() => [...clientProps, ...extraClients.filter((c) => !clientProps.some((p) => p.id === c.id))], [clientProps, extraClients]);
   const client = clients.find((c) => c.id === plan.clientId) ?? null;
   const clientName = client ? `${client.firstName} ${client.lastName}` : null;
   const items = React.useMemo(() => day?.exercises ?? [], [day]);
   const supersets = React.useMemo(() => supersetInfo(items), [items]);
   const usedIds = React.useMemo(() => new Set(items.map((e) => e.exerciseId)), [items]);
+  const dayIndex = day ? days.findIndex((d) => d.id === day.id) : -1;
+  const currentDayLabel = day ? dayLabel(day, dayIndex) : "Giorno 1";
 
+  /* ------------------------------ saving ------------------------------ */
+  const autosave = useAutosave({
+    kind: "workout",
+    id: plan.id,
+    value: plan,
+    snapshot: contentSnapshot,
+    initialSaved: initiallyNew ? null : contentSnapshot(initialPlan),
+    // A new sheet is saved as soon as the coach changes something (not just by opening the page).
+    enabled: !isNew || canUndo,
+    save: async (p) => {
+      const res = await saveWorkoutPlanAction(toWorkoutInput(p));
+      return res.ok ? { ok: true, value: res.data } : { ok: false, error: res.error };
+    },
+    onSaved: (saved) => {
+      dispatch({ type: "server-saved", plan: saved });
+      if (isNew) {
+        setIsNew(false);
+        // Same page, now a saved sheet: drop "?new=1" without reloading (router-aware).
+        window.history.replaceState(null, "", `/workouts/${saved.id}`);
+      }
+    },
+  });
+
+  // Draft recovery after a refresh/crash (changes that never reached the server).
   React.useEffect(() => {
-    if (!highlight) return;
-    document.querySelector(`[data-exercise-id="${highlight}"]`)?.scrollIntoView({ behavior: "smooth", block: "nearest" });
-    const t = window.setTimeout(() => setHighlight(null), 1400);
-    return () => window.clearTimeout(t);
-  }, [highlight]);
-
-  /* --------------------------------- persistence -------------------------------- */
-  const persist = async (status: "draft" | "published", opts: { silent?: boolean; busy?: Busy } = {}) => {
-    if (!plan.name.trim()) {
-      setErrors({ name: msg("Dai un nome alla scheda") });
-      nameRef.current?.focus();
-      toast.error(t("Dai un nome alla scheda"));
-      return null;
-    }
-    setBusy(opts.busy ?? status);
-    const res = await saveWorkoutPlanAction(toWorkoutInput(plan, status));
-    setBusy(null);
-    if (!res.ok) {
-      setErrors({ client: res.fieldErrors?.clientId });
-      toast.error(res.error);
-      return null;
-    }
-    setErrors({});
-    dispatch({ type: "saved", plan: res.data });
-    if (!opts.silent) {
-      toast.success(status === "published" ? (initialPlan.status === "published" || plan.status === "published" ? t("Scheda aggiornata e pubblicata") : t("Scheda pubblicata")) : plan.status === "published" ? t("Scheda riportata in bozza") : t("Bozza salvata"));
-    }
-    if (isNew) router.replace(`/workouts/${res.data.id}`, { scroll: false });
-    return res.data;
-  };
-
-  const exportAs = async (format: ExportFormat) => {
-    if (isNew || dirty) {
-      const saved = await persist(plan.status === "published" ? "published" : "draft", { silent: true, busy: "export" });
-      if (!saved) return;
-    }
-    setBusy("export");
-    try {
-      // Send the plan as shown in the editor: the PDF never depends on reading it back from storage.
-      const used = new Set(plan.days.flatMap((d) => d.exercises.map((x) => x.exerciseId)));
-      await downloadFile(exportUrl("workout", plan.id, format), withExtension(safeFilename(t("Scheda"), clientName, plan.name), format), {
-        plan: toWorkoutInput(plan, plan.status === "published" ? "published" : "draft"),
-        clientName,
-        exercises: exercises
-          .filter((e) => used.has(e.id))
-          .map((e) => ({ id: e.id, name: e.name, primaryMuscles: e.primaryMuscles, imageUrls: e.imageUrls.slice(0, 1) })),
-      });
-      toast.success(format === "pdf" ? t("PDF esportato") : t("Immagine esportata"), {
-        description: dirty || isNew ? t("Le modifiche sono state salvate prima dell'esportazione.") : undefined,
-      });
-    } catch {
-      toast.error(format === "pdf" ? t("Esportazione PDF non riuscita") : t("Esportazione immagine non riuscita"));
-    } finally {
-      setBusy(null);
-    }
-  };
-
-  const duplicatePlan = async () => {
-    if (dirty && !(await persist(plan.status === "published" ? "published" : "draft", { silent: true, busy: "other" }))) return;
-    setBusy("other");
-    const res = await duplicateWorkoutPlanAction(plan.id);
-    setBusy(null);
-    if (!res.ok) return void toast.error(res.error);
-    toast.success(t("Scheda duplicata"));
-    router.push(`/workouts/${res.data.id}`);
-  };
-
-  const deletePlan = async () => {
-    if (!(await confirm({ title: t("Eliminare “{name}”?", { name: plan.name }), description: t("La scheda verrà eliminata definitivamente."), confirmLabel: t("Elimina scheda"), destructive: true }))) return;
-    const res = await deleteWorkoutPlanAction(plan.id);
-    if (!res.ok) return void toast.error(res.error);
-    dispatch({ type: "saved", plan });
-    toast.success(t("Scheda eliminata"));
-    router.push("/workouts");
-  };
-
-  /* ---------------------------------- exercises --------------------------------- */
-  const pickExercise = (e: Exercise) => {
-    if (library.replace) {
-      dispatch({ type: "update-exercise", id: library.replace, patch: { exerciseId: e.id } });
-      setHighlight(library.replace);
-      setLibrary({ open: false, replace: null });
-      toast.success(t("Sostituito con {name}", { name: e.name }));
+    const draft = readDraft<WorkoutPlan>("workout", initialPlan.id);
+    if (!draft || contentSnapshot(draft.value) === contentSnapshot(initialPlan)) {
+      if (draft) clearDraft("workout", initialPlan.id);
       return;
     }
-    const newId = uuid();
-    dispatch({ type: "add-exercise", exerciseId: e.id, defaults, newId });
-    setHighlight(newId);
+    const stale = !initiallyNew && draft.base !== null && draft.base !== initialPlan.updatedAt;
+    if (stale) {
+      toast("C'è una bozza non salvata di questa scheda", {
+        description: "La scheda è stata modificata dopo. Vuoi recuperare comunque la bozza?",
+        duration: 20_000,
+        action: { label: "Recupera", onClick: () => (dispatch({ type: "replace-plan", plan: draft.value }), autosave.markRecovered()) },
+        cancel: { label: "Ignora", onClick: () => clearDraft("workout", initialPlan.id) },
+      });
+      return;
+    }
+    dispatch({ type: "replace-plan", plan: draft.value });
+    autosave.markRecovered();
+    toast.success("Bozza recuperata.", { description: "Le modifiche non salvate sono state ripristinate.", action: { label: "Annulla", onClick: () => undo() } });
+    // Only once, when the editor opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useUndoShortcuts(undo, redo);
+  const leaveDialog = useSaveBeforeLeave(autosave.dirty && (!isNew || canUndo), autosave.saveNow);
+
+  const saveNow = async () => {
+    setBusy("save");
+    const saved = await autosave.saveNow();
+    setBusy(null);
+    if (saved) toast.success("Tutte le modifiche sono state salvate.");
+    return Boolean(saved);
+  };
+
+  const ensureSaved = async () => Boolean(await autosave.saveNow());
+
+  /* ------------------------------ exercises ------------------------------ */
+  const addExercise = (e: Exercise) => {
+    if (picker.replace) {
+      dispatch({ type: "update-exercise", id: picker.replace, patch: { exerciseId: e.id } });
+      toast.success(`Sostituito con ${e.name}`);
+      setPicker({ open: false, replace: null });
+      return;
+    }
+    dispatch({ type: "add-exercise", exerciseId: e.id, defaults, newId: uuid() });
+  };
+
+  const onCustomCreated = (e: Exercise) => {
+    setExtraExercises((list) => [...list, e]);
+    addExercise(e);
+  };
+
+  const toggleFavorite = async (id: string, on: boolean) => {
+    const apply = (add: boolean) =>
+      setFavorites((s) => {
+        const next = new Set(s);
+        if (add) next.add(id);
+        else next.delete(id);
+        return next;
+      });
+    apply(on);
+    const res = await toggleFavoriteExerciseAction(id, on);
+    if (!res.ok) {
+      toast.error(res.error);
+      apply(!on);
+    }
   };
 
   const removeExercise = (id: string) => {
-    const index = items.findIndex((e) => e.id === id);
-    const removed = items[index];
-    if (!removed) return;
+    const name = byId.get(items.find((e) => e.id === id)?.exerciseId ?? "")?.name ?? "Esercizio";
     dispatch({ type: "remove-exercise", id });
-    toast(t("{name} rimosso", { name: byId.get(removed.exerciseId)?.name ?? t("Esercizio") }), {
-      action: { label: t("Annulla"), onClick: () => dispatch({ type: "restore-exercise", exercise: removed, index, weekday: activeDay }) },
-    });
+    toast(`${name} eliminato`, { action: { label: "Annulla", onClick: () => undo() } });
   };
 
-  const openAdd = () => {
-    if (window.matchMedia("(min-width: 1280px)").matches && searchRef.current) {
-      const input = searchRef.current.querySelector("input");
-      input?.focus();
-      searchRef.current.scrollIntoView({ behavior: "smooth", block: "nearest" });
-    } else setLibrary({ open: true, replace: null });
+  const moveExercise = (id: string, dir: -1 | 1) => {
+    const i = items.findIndex((e) => e.id === id);
+    const j = i + dir;
+    if (i < 0 || j < 0 || j >= items.length) return;
+    dispatch({ type: "move-exercise", from: i, to: j });
   };
 
-  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }), useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }));
-  const nameOf = (id: UniqueIdentifier) => byId.get(items.find((e) => e.id === id)?.exerciseId ?? "")?.name ?? t("Esercizio");
-  const posOf = (id: UniqueIdentifier) => items.findIndex((e) => e.id === id) + 1;
-  const announcements: Announcements = {
-    onDragStart: ({ active }) => t("Hai preso {name}, posizione {pos} di {total}.", { name: nameOf(active.id), pos: posOf(active.id), total: items.length }),
-    onDragOver: ({ active, over }) => (over ? t("{name} sopra la posizione {pos}.", { name: nameOf(active.id), pos: posOf(over.id) }) : t("{name} fuori dall'elenco.", { name: nameOf(active.id) })),
-    onDragEnd: ({ active, over }) => (over ? t("{name} spostato in posizione {pos}.", { name: nameOf(active.id), pos: posOf(over.id) }) : t("{name} rilasciato.", { name: nameOf(active.id) })),
-    onDragCancel: ({ active }) => t("Spostamento annullato: {name} è tornato al suo posto.", { name: nameOf(active.id) }),
-  };
-  const onDragEnd = ({ active, over }: DragEndEvent) => {
-    if (!over || active.id === over.id) return;
-    dispatch({ type: "move-exercise", from: posOf(active.id) - 1, to: posOf(over.id) - 1 });
+  const openExercise = (id: string) => {
+    dispatch({ type: "select-exercise", id });
+    if (!isDesktop) setDetailsOpen(true);
   };
 
-  /* ----------------------------------- actions ---------------------------------- */
+  /* -------------------------------- days -------------------------------- */
+  const addDay = () => {
+    if (days.length >= MAX_DAYS) return void toast.error("Puoi creare al massimo 7 giorni di allenamento.");
+    dispatch({ type: "add-day", id: uuid() });
+    window.setTimeout(() => dayNameRef.current?.focus(), 60);
+  };
+
+  const removeDay = async (d: WorkoutDay) => {
+    const label = dayLabel(d, days.findIndex((x) => x.id === d.id));
+    if (
+      d.exercises.length > 0 &&
+      !(await confirm({
+        title: `Eliminare ${label}?`,
+        description: `${d.exercises.length === 1 ? "1 esercizio verrà eliminato" : `${d.exercises.length} esercizi verranno eliminati`} insieme al giorno. Potrai comunque annullare.`,
+        confirmLabel: "Elimina giorno",
+        destructive: true,
+      }))
+    )
+      return;
+    dispatch({ type: "remove-day", id: d.id });
+    toast(`${label} eliminato`, { action: { label: "Annulla", onClick: () => undo() } });
+  };
+
+  const duplicateDay = (d: WorkoutDay) => {
+    if (days.length >= MAX_DAYS) return void toast.error("Puoi creare al massimo 7 giorni di allenamento.");
+    dispatch({ type: "duplicate-day", id: d.id, newId: uuid() });
+    toast.success("Giorno duplicato");
+  };
+
+  /* ------------------------------ plan actions ------------------------------ */
+  const duplicateForClient = async (clientId: string | null) => {
+    if (!(await ensureSaved())) return void toast.error("Salva la scheda prima di duplicarla.");
+    setBusy("duplicate");
+    const res = await duplicateWorkoutPlanAction(plan.id, clientId);
+    setBusy(null);
+    if (!res.ok) return void toast.error(res.error);
+    setDuplicateFor(false);
+    toast.success("Scheda duplicata: ora stai modificando la copia.");
+    router.push(`/workouts/${res.data.id}`);
+  };
+
+  const startFromThis = async () => {
+    if (!(await ensureSaved())) return void toast.error("Salva la scheda prima di usarla come modello.");
+    router.push(`/workouts/new?from=${plan.id}`);
+  };
+
+  const deletePlan = async () => {
+    if (!(await confirm({ title: `Eliminare “${plan.name || "questa scheda"}”?`, description: "La scheda verrà eliminata definitivamente.", confirmLabel: "Elimina scheda", destructive: true }))) return;
+    if (isNew) {
+      clearDraft("workout", plan.id);
+      router.push("/workouts");
+      return;
+    }
+    setBusy("delete");
+    const res = await deleteWorkoutPlanAction(plan.id);
+    setBusy(null);
+    if (!res.ok) return void toast.error(res.error);
+    clearDraft("workout", plan.id);
+    toast.success("Scheda eliminata");
+    router.push("/workouts");
+  };
+
+  const setClient = (id: string | null, list = clients) => {
+    const prev = clients.find((c) => c.id === plan.clientId);
+    const next = list.find((c) => c.id === id);
+    const patch: { clientId: string | null; name?: string } = { clientId: id };
+    if (!plan.name.trim() || plan.name === DEFAULT_NAME || plan.name === autoName(prev)) patch.name = autoName(next);
+    dispatch({ type: "meta", patch });
+  };
+
+  const exerciseParts = (id: string) => {
+    const pos = items.findIndex((e) => e.id === id);
+    const name = byId.get(items[pos]?.exerciseId ?? "")?.name ?? "Esercizio";
+    return [{ query: `day=${dayIndex}&exercise=${id}`, label: `${pos + 1}. ${name}` }];
+  };
+
+  const exportBody = () => {
+    const used = new Set(plan.days.flatMap((d) => d.exercises.map((x) => x.exerciseId)));
+    return {
+      plan: toWorkoutInput(plan),
+      clientName,
+      exercises: exercises.filter((e) => used.has(e.id)).map((e) => ({ id: e.id, name: e.name, primaryMuscles: e.primaryMuscles, imageUrls: e.imageUrls.slice(0, 2) })),
+    };
+  };
+
   const published = plan.status === "published";
+  const hasExercises = days.some((d) => d.exercises.length > 0);
+  const shareExerciseName = share.exerciseId ? (byId.get(items.find((e) => e.id === share.exerciseId)?.exerciseId ?? "")?.name ?? "") : "";
+
+  const detailsProps = (ex: NonNullable<typeof exercise>) => ({
+    item: ex,
+    exercise: byId.get(ex.exerciseId),
+    index: items.findIndex((e) => e.id === ex.id),
+    total: items.length,
+    superset: supersets.get(ex.id),
+    onChange: (patch: ExercisePatch) => dispatch({ type: "update-exercise", id: ex.id, patch }),
+    onDuplicate: () => dispatch({ type: "duplicate-exercise", id: ex.id, newId: uuid() }),
+    onMove: (dir: -1 | 1) => moveExercise(ex.id, dir),
+    onReplace: () => setPicker({ open: true, replace: ex.id }),
+    onLinkNext: () => dispatch({ type: "link-next", id: ex.id }),
+    onUnlink: () => dispatch({ type: "unlink", id: ex.id }),
+    onShareImage: () => setShare({ open: true, exerciseId: ex.id }),
+  });
+
+  /* ------------------------------- rendering ------------------------------- */
   const moreMenu = (
-    <DropdownMenuContent className="w-56">
-      <DropdownMenuItem onSelect={duplicatePlan} disabled={isNew}>
-        <Copy /> {t("Duplica scheda")}
+    <DropdownMenuContent className="w-64">
+      <DropdownMenuItem onSelect={() => void saveNow()}>
+        <Save /> Salva ora
       </DropdownMenuItem>
-      <DropdownMenuItem onSelect={() => exportAs("pdf")}>
-        <FileDown /> {t("Esporta PDF")}
-      </DropdownMenuItem>
-      <DropdownMenuItem onSelect={() => exportAs("png")}>
-        <ImageDown /> {t("Esporta PNG")}
-      </DropdownMenuItem>
-      <DropdownMenuItem onSelect={() => exportAs("jpg")}>
-        <ImageDown /> {t("Esporta JPG")}
+      <DropdownMenuItem onSelect={() => dispatch({ type: "status", status: published ? "draft" : "published" })} disabled={!published && (!plan.clientId || !hasExercises)}>
+        {published ? <CircleDashed /> : <CheckCircle2 />} {published ? "Riporta in bozza" : "Segna come attiva"}
       </DropdownMenuItem>
       <DropdownMenuSeparator />
-      <DropdownMenuItem destructive onSelect={deletePlan} disabled={isNew}>
-        <Trash2 /> {t("Elimina scheda")}
+      <DropdownMenuItem onSelect={() => setDuplicateFor(true)} disabled={!hasExercises}>
+        <Copy /> Duplica per un altro cliente
+      </DropdownMenuItem>
+      <DropdownMenuItem onSelect={() => void startFromThis()} disabled={!hasExercises}>
+        <FilePlus2 /> Usa come modello per una nuova scheda
+      </DropdownMenuItem>
+      <DropdownMenuSeparator />
+      <DropdownMenuItem destructive onSelect={() => void deletePlan()} disabled={busy === "delete"}>
+        <Trash2 /> Elimina scheda
       </DropdownMenuItem>
     </DropdownMenuContent>
-  );
-
-  const desktopActions = (
-    <>
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button variant="ghost" size="icon" aria-label={t("Altre azioni")}>
-            <MoreHorizontal />
-          </Button>
-        </DropdownMenuTrigger>
-        {moreMenu}
-      </DropdownMenu>
-      <Button variant="outline" onClick={() => persist("draft")} loading={busy === "draft"} disabled={busy !== null || (!dirty && !isNew && !published)}>
-        {published ? <Undo2 /> : <Save />}
-        <span className="max-xl:hidden">{published ? t("Riporta in bozza") : t("Salva bozza")}</span>
-      </Button>
-      <ExportMenu onExport={exportAs}>
-        <Button variant="outline" loading={busy === "export"} disabled={busy !== null} className="max-lg:hidden">
-          <FileDown /> <span className="max-xl:hidden">{t("Esporta")}</span> <ChevronDown className="max-xl:hidden" />
-        </Button>
-      </ExportMenu>
-      <Button
-        variant={published && !dirty ? "forest" : "default"}
-        onClick={() => persist("published")}
-        loading={busy === "published"}
-        disabled={busy !== null || (published && !dirty)}
-        className={cn(published && !dirty && "disabled:opacity-100")}
-      >
-        {published && !dirty ? <CheckCircle2 /> : <Send />} {published ? (dirty ? t("Aggiorna scheda") : t("Pubblicata")) : t("Pubblica scheda")}
-      </Button>
-    </>
   );
 
   return (
     <>
       <Topbar
-        title={t("Scheda di Allenamento")}
-        breadcrumbs={[{ label: t("Schede di allenamento"), href: "/workouts" }, { label: isNew ? t("Nuova scheda") : plan.name }]}
+        title={isNew ? "Nuova scheda di allenamento" : plan.name || "Scheda di allenamento"}
+        breadcrumbs={[{ label: "Schede", href: "/workouts" }, { label: isNew ? "Nuova scheda" : plan.name }]}
         backHref="/workouts"
+        backLabel="Torna alle schede"
         compactSearch
-        actions={desktopActions}
-        mobileActions={
-          <ExportMenu onExport={exportAs}>
-            <Button size="sm" loading={busy === "export"} className="h-9 rounded-xl px-3 min-[420px]:px-3.5" aria-label={t("Esporta")}>
-              <Share /> <span className="max-[419px]:sr-only">{t("Esporta")}</span>
+        actions={
+          <>
+            <SaveIndicator status={autosave.status} error={autosave.error} onRetry={() => void saveNow()} className="max-w-[240px] max-xl:hidden" />
+            <Button variant="ghost" size="icon" onClick={undo} disabled={!canUndo} aria-label="Annulla l'ultima modifica" title="Annulla (Ctrl/⌘+Z)">
+              <Undo2 />
             </Button>
-          </ExportMenu>
+            <Button variant="ghost" size="icon" onClick={redo} disabled={!canRedo} aria-label="Ripristina la modifica annullata" title="Ripristina (Ctrl/⌘+Shift+Z)" className="max-lg:hidden">
+              <Redo2 />
+            </Button>
+            <Button variant="outline" onClick={() => setPreview(true)}>
+              <Eye /> <span className="max-xl:sr-only">Anteprima</span>
+            </Button>
+            <Button variant="whatsapp" onClick={() => setShare({ open: true, exerciseId: null })} disabled={!hasExercises}>
+              <MessageCircle /> <span className="max-lg:sr-only">Condividi su WhatsApp</span>
+            </Button>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="ghost" size="icon" aria-label="Altre azioni">
+                  <MoreHorizontal />
+                </Button>
+              </DropdownMenuTrigger>
+              {moreMenu}
+            </DropdownMenu>
+          </>
+        }
+        mobileActions={
+          <div className="flex items-center gap-0.5">
+            <Button variant="ghost" size="icon" onClick={undo} disabled={!canUndo} aria-label="Annulla l'ultima modifica">
+              <Undo2 />
+            </Button>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="ghost" size="icon" aria-label="Altre azioni">
+                  <MoreHorizontal />
+                </Button>
+              </DropdownMenuTrigger>
+              {moreMenu}
+            </DropdownMenu>
+          </div>
         }
       />
-      <PageContainer className="pb-36 md:pb-12">
-        <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_360px] 2xl:grid-cols-[minmax(0,1fr)_380px]">
-          <div className="flex min-w-0 flex-col gap-4">
-            <div className="grid gap-3 md:grid-cols-2">
-              <ClientPicker
-                clients={clients}
-                value={plan.clientId}
-                invalid={Boolean(errors.client)}
-                onChange={(id) => {
-                  dispatch({ type: "meta", patch: { clientId: id } });
-                  setErrors((e) => ({ ...e, client: undefined }));
-                }}
+
+      <main id="main" className="mx-auto w-full max-w-[1480px] flex-1 px-3 pt-2 pb-[calc(env(safe-area-inset-bottom)+104px)] sm:px-4 md:px-6 lg:pb-10 xl:px-8">
+        <div className="mb-3 flex min-h-6 items-center justify-between gap-3 xl:hidden">
+          <SaveIndicator status={autosave.status} error={autosave.error} onRetry={() => void saveNow()} />
+          <StatusPill published={published} />
+        </div>
+
+        {/* Steps 1–2: client and name */}
+        <div className="grid gap-3 md:grid-cols-2">
+          <div className="min-w-0">
+            <StepLabel n={1} done={Boolean(plan.clientId)}>
+              Cliente
+            </StepLabel>
+            <ClientPicker clients={clients} value={plan.clientId} onChange={(id) => setClient(id)} onCreateRequest={(name) => setQuickClient({ open: true, name })} />
+          </div>
+          <div className="min-w-0">
+            <StepLabel n={2} done={Boolean(plan.name.trim())}>
+              Nome della scheda
+            </StepLabel>
+            <label className="flex h-[70px] flex-col justify-center rounded-2xl border bg-card px-4 shadow-card focus-within:border-primary/40 focus-within:ring-[3px] focus-within:ring-ring/15">
+              <span className="sr-only">Nome della scheda</span>
+              <input
+                value={plan.name}
+                maxLength={100}
+                onChange={(e) => dispatch({ type: "meta", patch: { name: e.target.value } })}
+                placeholder="Es. Forza e tonificazione"
+                className="w-full bg-transparent text-[17px] font-semibold outline-none placeholder:font-medium placeholder:text-muted-foreground/70"
               />
-              <label className={cn("flex flex-col justify-center rounded-2xl border bg-card px-4 py-2.5 shadow-card focus-within:border-primary/40 focus-within:ring-[3px] focus-within:ring-ring/15", errors.name && "border-destructive/60")}>
-                <span className="text-[12.5px] font-medium text-muted-foreground">{t("Nome scheda")}</span>
-                <input
-                  ref={nameRef}
-                  value={plan.name}
-                  maxLength={100}
-                  onChange={(e) => {
-                    dispatch({ type: "meta", patch: { name: e.target.value } });
-                    if (errors.name) setErrors((x) => ({ ...x, name: undefined }));
-                  }}
-                  placeholder={t("Es. Forza & tonificazione")}
-                  aria-invalid={Boolean(errors.name)}
-                  className="h-7 w-full bg-transparent text-[16px] font-semibold outline-none placeholder:font-medium placeholder:text-muted-foreground/70"
-                />
-              </label>
-            </div>
-            {errors.client && <p className="-mt-2 text-[12.5px] font-medium text-destructive">{errors.client}</p>}
+            </label>
+          </div>
+        </div>
 
-            {/* Day selection — desktop pills, mobile mirrors the iPhone reference */}
-            <div className="flex items-center gap-2 max-md:hidden">
-              <div role="tablist" aria-label={t("Giorno della settimana")} className="grid flex-1 grid-cols-7 gap-1 rounded-2xl bg-muted p-1">
-                {WEEKDAY_SHORT.map((x) => t(x)).map((label, weekday) => {
-                  const d = plan.days.find((x) => x.weekday === weekday);
-                  const active = weekday === activeDay;
-                  return (
-                    <button
-                      key={label}
-                      role="tab"
-                      aria-selected={active}
-                      onClick={() => dispatch({ type: "select-day", weekday })}
-                      className={cn(
-                        "flex flex-col items-center justify-center rounded-xl py-1.5 transition-[background-color,color,box-shadow] duration-150",
-                        active ? "bg-forest text-white shadow-[0_2px_6px_rgb(18_62_48/0.25)]" : "hover:bg-card",
-                      )}
-                    >
-                      <span className={cn("text-[13.5px] font-semibold", !active && !d && "text-muted-foreground")}>{label}</span>
-                      <span className={cn("text-[11px]", active ? "text-white/75" : d ? "text-primary" : "text-muted-foreground/60")}>
-                        {d ? t("{n} es.", { n: d.exercises.length }) : t("riposo")}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-              <DayMenu plan={plan} activeDay={activeDay} dispatch={dispatch} hasDay={Boolean(day)} />
-            </div>
+        {isNew && !hasExercises && templates.length > 0 && (
+          <TemplateStrip
+            templates={templates.map((t) => ({ id: t.id, name: t.name, meta: `${t.clientName ?? "Senza cliente"} · ${t.days === 1 ? "1 giorno" : `${t.days} giorni`} · ${t.exercises} esercizi` }))}
+            onPick={(id) => router.push(`/workouts/new?from=${id}${plan.clientId ? `&client=${plan.clientId}` : ""}`)}
+          />
+        )}
 
-            <div className="grid grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)] gap-2.5 md:hidden">
-              <div className="flex flex-col gap-1">
-                <span className="px-1 text-[12.5px] font-medium text-muted-foreground">{t("Giorno")}</span>
-                <Select
-                  aria-label={t("Giorno")}
-                  value={String(activeDay)}
-                  onValueChange={(v) => dispatch({ type: "select-day", weekday: Number(v) })}
-                  icon={<CalendarDays className="size-4 text-forest" />}
-                  className="h-[52px] rounded-2xl border-border bg-card text-[15px] font-semibold shadow-card"
-                  options={WEEKDAY_LABELS.map((x) => t(x)).map((l, i) => ({ value: String(i), label: plan.days.some((d) => d.weekday === i) ? `${l} ●` : l }))}
-                />
-              </div>
-              <div className="flex min-w-0 flex-col gap-1">
-                <span className="px-1 text-[12.5px] font-medium text-muted-foreground">{t("Note (opzionale)")}</span>
-                <button
-                  onClick={() => (day ? setDayEditorOpen(true) : dispatch({ type: "add-day", weekday: activeDay }))}
-                  className="flex h-[52px] min-w-0 items-center gap-2.5 rounded-2xl border bg-card px-3 text-left shadow-card"
-                >
-                  <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-pale text-forest">
-                    <ChevronDown className="size-4" />
-                  </span>
-                  <span className="min-w-0 leading-tight">
-                    <span className="block truncate text-[13.5px] font-medium">{day ? day.title || t("Aggiungi titolo") : t("Crea allenamento")}</span>
-                    {day?.notes && <span className="block truncate text-[12.5px] text-muted-foreground">{day.notes}</span>}
-                  </span>
-                </button>
-              </div>
-            </div>
+        {/* Steps 3–5: days · exercises · details */}
+        <div className="mt-5 grid gap-4 lg:grid-cols-[220px_minmax(0,1fr)_minmax(320px,370px)] xl:grid-cols-[250px_minmax(0,1fr)_400px]">
+          <section aria-labelledby="days-h" className="min-w-0 lg:sticky lg:top-[80px] lg:self-start">
+            <StepLabel n={3} done={days.length > 0} id="days-h">
+              Giorni
+            </StepLabel>
+            <DaysList
+              days={days}
+              activeId={day?.id ?? null}
+              onSelect={(id) => dispatch({ type: "select-day", id })}
+              onAdd={addDay}
+              onRename={(d) => {
+                dispatch({ type: "select-day", id: d.id });
+                window.setTimeout(() => dayNameRef.current?.focus(), 60);
+              }}
+              onDuplicate={duplicateDay}
+              onMove={(d, dir) => dispatch({ type: "move-day", id: d.id, dir })}
+              onRemove={removeDay}
+            />
+          </section>
 
-            {day && (
-              <div className="grid gap-3 rounded-3xl border bg-card p-4 shadow-card max-md:hidden md:grid-cols-2 xl:grid-cols-4">
-                <DayFields plan={plan} activeDay={activeDay} dispatch={dispatch} />
-              </div>
-            )}
+          <section aria-labelledby="ex-h" className="min-w-0">
+            <StepLabel n={4} done={hasExercises} id="ex-h">
+              Esercizi
+            </StepLabel>
+            {day ? (
+              <div className="rounded-3xl border bg-card p-3 shadow-card md:p-4">
+                <div className="flex items-start gap-2">
+                  <label className="min-w-0 flex-1">
+                    <span className="block px-0.5 text-[12px] font-medium text-muted-foreground">Nome del giorno</span>
+                    <input
+                      ref={dayNameRef}
+                      value={day.title ?? ""}
+                      maxLength={80}
+                      placeholder={`Giorno ${dayIndex + 1} (es. Gambe e glutei)`}
+                      onChange={(e) => dispatch({ type: "update-day", id: day.id, patch: { title: e.target.value || null } })}
+                      className="h-10 w-full rounded-lg bg-transparent px-0.5 text-[17px] font-semibold outline-none placeholder:font-medium placeholder:text-muted-foreground/60 focus-visible:bg-muted focus-visible:px-2"
+                    />
+                  </label>
+                  <Button size="round" className="mt-1 max-lg:hidden" onClick={() => setPicker({ open: true, replace: null })} aria-label={`Aggiungi esercizi a ${currentDayLabel}`} title="Aggiungi esercizi">
+                    <Plus strokeWidth={2.5} />
+                  </Button>
+                </div>
+                <DayNotes key={day.id} value={day.notes} onChange={(notes) => dispatch({ type: "update-day", id: day.id, patch: { notes } })} />
 
-            <WorkoutSummaryStrip day={day} byId={byId} />
-
-            <div className="flex items-end justify-between gap-3 pt-1">
-              <div>
-                <h2 className="text-[18px] font-semibold tracking-tight">{t("Esercizi")}</h2>
-                <p className="text-[12.5px] text-muted-foreground">
-                  {t(WEEKDAY_LABELS[activeDay])}
-                  {day?.title ? ` · ${day.title}` : ""} {t("· trascina per riordinare")}
-                </p>
-              </div>
-              {day && items.length > 0 && (
-                <Button variant="secondary" size="sm" onClick={openAdd} className="max-md:hidden">
-                  <Plus /> {t("Aggiungi")}
-                </Button>
-              )}
-            </div>
-
-            {!day ? (
-              <div className="rounded-3xl border border-dashed bg-card/60">
-                <EmptyState
-                  emoji="person-lifting-weights"
-                  title={t("Nessun allenamento {value}", { value: t(WEEKDAY_LABELS[activeDay]).toLowerCase() })}
-                  description={t("Crea un allenamento per questo giorno oppure copialo da un altro giorno della scheda.")}
-                  action={
-                    <>
-                      <Button onClick={() => dispatch({ type: "add-day", weekday: activeDay })}>
-                        <Plus /> {t("Crea allenamento")}
-                      </Button>
-                      {plan.days.length > 0 && (
-                        <DropdownMenu>
-                          <DropdownMenuTrigger asChild>
-                            <Button variant="outline">
-                              <Copy /> {t("Copia da…")}
-                            </Button>
-                          </DropdownMenuTrigger>
-                          <DropdownMenuContent align="center">
-                            {plan.days.map((d) => (
-                              <DropdownMenuItem key={d.id} onSelect={() => dispatch({ type: "copy-day", from: d.weekday, to: activeDay })}>
-                                {t(WEEKDAY_LABELS[d.weekday])} {d.title ? `· ${d.title}` : ""}
-                              </DropdownMenuItem>
-                            ))}
-                          </DropdownMenuContent>
-                        </DropdownMenu>
-                      )}
-                    </>
-                  }
-                />
-              </div>
-            ) : items.length === 0 ? (
-              <div className="rounded-3xl border border-dashed bg-card/60">
-                <EmptyState emoji="person-lifting-weights" title={t("Nessun esercizio")} description={t("Cerca nella libreria e aggiungi gli esercizi: potrai modificarli direttamente qui.")} compact />
+                {items.length === 0 ? (
+                  <button
+                    type="button"
+                    onClick={() => setPicker({ open: true, replace: null })}
+                    className="mt-3 flex w-full flex-col items-center gap-2 rounded-2xl border border-dashed border-primary/40 bg-pale/50 px-4 py-8 text-center outline-none hover:bg-pale focus-visible:ring-[3px] focus-visible:ring-ring/30"
+                  >
+                    <span className="grid size-12 place-items-center rounded-full bg-primary text-white shadow-[0_2px_6px_rgb(11_125_180/0.35)]">
+                      <Plus className="size-6" strokeWidth={2.4} />
+                    </span>
+                    <span className="text-[15px] font-semibold text-forest">Aggiungi il primo esercizio</span>
+                    <span className="text-[13px] text-muted-foreground">Cerca nella libreria o crea un esercizio personalizzato</span>
+                  </button>
+                ) : (
+                  <ExerciseList
+                    items={items}
+                    byId={byId}
+                    supersets={supersets}
+                    selectedId={isDesktop ? state.exerciseId : null}
+                    onOpen={openExercise}
+                    onMove={(from, to) => dispatch({ type: "move-exercise", from, to })}
+                    onMoveStep={moveExercise}
+                    onRemove={removeExercise}
+                  />
+                )}
+                {items.length > 0 && (
+                  <Button variant="outline" className="mt-3 h-11 w-full rounded-2xl text-forest max-lg:hidden" onClick={() => setPicker({ open: true, replace: null })}>
+                    <Plus /> Aggiungi esercizio
+                  </Button>
+                )}
               </div>
             ) : (
-              <DndContext
-                id="workout-exercises"
-                sensors={sensors}
-                collisionDetection={closestCenter}
-                modifiers={[restrictToVerticalAxis]}
-                onDragEnd={onDragEnd}
-                accessibility={{
-                  announcements,
-                  screenReaderInstructions: {
-                    draggable: t("Per spostare un esercizio premi spazio o invio, usa le frecce su e giù e premi di nuovo spazio o invio per rilasciarlo. Esc annulla."),
-                  },
-                }}
-              >
-                <SortableContext items={items.map((e) => e.id)} strategy={verticalListSortingStrategy}>
-                  <div className="flex flex-col gap-3">
-                    {items.map((item, index) => (
-                      <ExerciseCard
-                        key={item.id}
-                        item={item}
-                        exercise={byId.get(item.exerciseId)}
-                        index={index}
-                        total={items.length}
-                        superset={supersets.get(item.id)}
-                        highlighted={highlight === item.id}
-                        onChange={(patch) => dispatch({ type: "update-exercise", id: item.id, patch })}
-                        onRemove={() => removeExercise(item.id)}
-                        onDuplicate={() => dispatch({ type: "duplicate-exercise", id: item.id })}
-                        onMove={(to) => {
-                          dispatch({ type: "move-exercise", from: index, to });
-                          setHighlight(item.id);
-                        }}
-                        onLinkNext={() => dispatch({ type: "link-next", id: item.id })}
-                        onUnlink={() => dispatch({ type: "unlink", id: item.id })}
-                        onReplace={() => setLibrary({ open: true, replace: item.id })}
-                      />
-                    ))}
-                  </div>
-                </SortableContext>
-              </DndContext>
+              <div className="rounded-3xl border border-dashed bg-card p-8 text-center">
+                <p className="text-[14px] text-muted-foreground">Nessun giorno nella scheda.</p>
+                <Button className="mt-3" onClick={addDay}>
+                  <Plus /> Aggiungi giorno
+                </Button>
+              </div>
             )}
 
-            {day && (
-              <button
-                onClick={openAdd}
-                className="flex h-14 items-center justify-center gap-2 rounded-2xl bg-primary text-[15px] font-semibold text-primary-foreground shadow-[0_1px_2px_rgb(18_62_48/0.18)] transition-colors hover:bg-primary-hover max-md:hidden"
-              >
-                <Plus className="size-5" /> {t("Aggiungi esercizio")}
-              </button>
-            )}
-
-            <Field label={t("Note generali della scheda")} htmlFor="plan-notes" optional className="pt-2">
+            <div className="mt-4 rounded-3xl border bg-card p-4 shadow-card">
+              <label htmlFor="plan-notes" className="text-[13px] font-semibold">
+                Note generali della scheda <span className="font-normal text-muted-foreground">(facoltative)</span>
+              </label>
               <Textarea
                 id="plan-notes"
                 rows={2}
                 maxLength={1000}
                 value={plan.notes ?? ""}
                 onChange={(e) => dispatch({ type: "meta", patch: { notes: e.target.value || null } })}
-                placeholder={t("Indicazioni valide per tutta la settimana (riscaldamento, progressione, recupero…)")}
+                placeholder="Riscaldamento, progressione dei carichi, recupero…"
+                className="mt-2 text-[16px] md:text-[14px]"
               />
-            </Field>
-          </div>
-
-          <aside className="scrollbar-none sticky top-[80px] flex max-h-[calc(100dvh-96px)] flex-col gap-4 self-start overflow-y-auto max-xl:hidden">
-            <WorkoutSummary
-              plan={plan}
-              day={day}
-              activeDay={activeDay}
-              byId={byId}
-              dirty={dirty}
-              isNew={isNew}
-              onSelectDay={(weekday) => dispatch({ type: "select-day", weekday })}
-              className="shrink-0"
-            />
-            <div ref={searchRef} className="flex min-h-[340px] flex-1 flex-col overflow-hidden rounded-3xl border bg-card shadow-card">
-              <ExerciseLibraryPanel exercises={exercises} onPick={pickExercise} usedIds={usedIds} className="flex-1" />
             </div>
-          </aside>
-        </div>
-      </PageContainer>
+          </section>
 
-      {/* Mobile bottom bar (reference: "Aggiungi esercizio") */}
-      <div className="fixed inset-x-0 bottom-0 z-30 border-t bg-card/95 px-4 pt-3 pb-[calc(env(safe-area-inset-bottom)+12px)] backdrop-blur-xl md:hidden">
-        <div className="flex items-center gap-2">
-          <Button variant="secondary" className="h-12 flex-1 rounded-2xl text-[15px]" onClick={() => setLibrary({ open: true, replace: null })}>
-            <Plus className="size-5" /> {t("Aggiungi esercizio")}
-          </Button>
-          <Button variant="outline" size="icon" className="size-12 rounded-2xl" onClick={() => persist(published ? "published" : "draft")} loading={busy === "draft"} aria-label={t("Salva")}>
-            {busy !== "draft" && <Save className="size-5" />}
-          </Button>
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button variant="outline" size="icon" className="size-12 rounded-2xl" aria-label={t("Altre azioni")}>
-                <MoreHorizontal className="size-5" />
+          <section aria-labelledby="det-h" className="min-w-0 max-lg:hidden lg:sticky lg:top-[80px] lg:self-start">
+            <StepLabel n={5} done={Boolean(exercise)} id="det-h">
+              Dettagli esercizio
+            </StepLabel>
+            <div className="scrollbar-thin max-h-[calc(100dvh-210px)] overflow-y-auto rounded-3xl border bg-card p-4 shadow-card">
+              {isDesktop && exercise && day ? (
+                <ExerciseDetails key={exercise.id} {...detailsProps(exercise)} onRemove={() => removeExercise(exercise.id)} />
+              ) : (
+                <div className="px-2 py-10 text-center text-[13.5px] text-muted-foreground">
+                  {items.length ? "Seleziona un esercizio per modificare serie, ripetizioni, carico, recupero e istruzioni." : "Gli esercizi che aggiungi compariranno qui con tutti i dettagli."}
+                </div>
+              )}
+            </div>
+            <div className="mt-3 grid grid-cols-2 gap-2">
+              <Button variant="outline" className="h-11 rounded-2xl" onClick={() => setPreview(true)}>
+                <Eye /> 6 · Anteprima
               </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent side="top" className="w-60">
-              <DropdownMenuLabel>
-                <PlanStatusBadge status={plan.status} kind="workout" size="sm" />
-              </DropdownMenuLabel>
-              {!published || dirty ? (
-                <DropdownMenuItem onSelect={() => persist("published")}>
-                  <Send /> {published ? t("Aggiorna scheda") : t("Pubblica scheda")}
-                </DropdownMenuItem>
-              ) : null}
-              {published && (
-                <DropdownMenuItem onSelect={() => persist("draft")}>
-                  <Undo2 /> {t("Riporta in bozza")}
-                </DropdownMenuItem>
-              )}
-              {day && (
-                <DropdownMenuItem onSelect={() => setDayEditorOpen(true)}>
-                  <CalendarDays /> {t("Dettagli del giorno")}
-                </DropdownMenuItem>
-              )}
-              <DropdownMenuItem onSelect={duplicatePlan} disabled={isNew}>
-                <Copy /> {t("Duplica scheda")}
-              </DropdownMenuItem>
-              <DropdownMenuItem destructive onSelect={deletePlan} disabled={isNew}>
-                <Trash2 /> {t("Elimina scheda")}
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
+              <Button variant="whatsapp" className="h-11 rounded-2xl" onClick={() => setShare({ open: true, exerciseId: null })} disabled={!hasExercises}>
+                <MessageCircle /> 7 · Condividi
+              </Button>
+            </div>
+          </section>
+        </div>
+      </main>
+
+      {/* Phones and tablets: bottom action bar */}
+      <div className="fixed inset-x-0 bottom-0 z-30 border-t bg-card/95 px-3 pt-2.5 pb-[calc(env(safe-area-inset-bottom)+10px)] backdrop-blur-xl lg:hidden" data-editor-bar>
+        <div className="mx-auto flex max-w-2xl items-center gap-2">
+          <Button className="h-12 min-w-0 flex-1 rounded-2xl text-[15px]" onClick={() => setPicker({ open: true, replace: null })}>
+            <Plus className="size-5" strokeWidth={2.4} /> <span className="truncate">Aggiungi esercizio</span>
+          </Button>
+          <Button variant="outline" size="icon" className="size-12 rounded-2xl" onClick={() => setPreview(true)} aria-label="Anteprima">
+            <Eye className="size-5" />
+          </Button>
+          <Button variant="whatsapp" size="icon" className="size-12 rounded-2xl" onClick={() => setShare({ open: true, exerciseId: null })} disabled={!hasExercises} aria-label="Condividi su WhatsApp">
+            <MessageCircle className="size-5" />
+          </Button>
         </div>
       </div>
 
-      <Sheet open={library.open} onOpenChange={(open) => setLibrary((l) => ({ open, replace: open ? l.replace : null }))}>
-        <SheetContent side="bottom" className="h-[86dvh] md:inset-x-auto md:top-2 md:right-2 md:bottom-2 md:h-auto md:w-[460px] md:rounded-3xl">
-          <SheetTitle className="sr-only">{library.replace ? t("Sostituisci esercizio") : t("Aggiungi esercizio")}</SheetTitle>
-          <ExerciseLibraryPanel
-            exercises={exercises}
-            onPick={pickExercise}
-            usedIds={usedIds}
-            title={library.replace ? t("Sostituisci esercizio") : t("Aggiungi a {value}", { value: t(WEEKDAY_LABELS[activeDay]).toLowerCase() })}
-            replaceMode={Boolean(library.replace)}
-            className="min-h-0 flex-1"
-          />
-          <div className="border-t p-3">
-            <Button className="w-full" variant="outline" onClick={() => setLibrary({ open: false, replace: null })}>
-              
-              {t("Fatto")}
+      {/* Phones and tablets: exercise details in a sheet */}
+      <Sheet open={!isDesktop && detailsOpen && Boolean(exercise)} onOpenChange={setDetailsOpen}>
+        <SheetContent side="bottom" className="md:inset-x-auto md:top-2 md:right-2 md:bottom-2 md:max-h-none md:w-[440px] md:rounded-3xl" onOpenAutoFocus={(e) => e.preventDefault()}>
+          <SheetTitle className="sr-only">Dettagli esercizio</SheetTitle>
+          <div className="scrollbar-thin min-h-0 flex-1 overflow-y-auto px-4 pt-4 pb-3">
+            {exercise && (
+              <ExerciseDetails
+                key={exercise.id}
+                {...detailsProps(exercise)}
+                onRemove={() => {
+                  removeExercise(exercise.id);
+                  setDetailsOpen(false);
+                }}
+              />
+            )}
+          </div>
+          <div className="border-t px-4 pt-3 pb-3">
+            <Button className="h-11 w-full rounded-2xl" onClick={() => setDetailsOpen(false)}>
+              Fatto
             </Button>
           </div>
         </SheetContent>
       </Sheet>
 
-      <Sheet open={dayEditorOpen && Boolean(day)} onOpenChange={setDayEditorOpen}>
-        <SheetContent side="bottom">
-          <SheetHeader className="pt-3">
-            <SheetTitle>{t(WEEKDAY_LABELS[activeDay])}</SheetTitle>
-            <SheetDescription>{t("Titolo, categoria, obiettivo e note dell'allenamento.")}</SheetDescription>
-          </SheetHeader>
-          <SheetBody className="grid gap-4">
-            <DayFields plan={plan} activeDay={activeDay} dispatch={dispatch} />
-          </SheetBody>
-          <SheetFooter className="justify-between">
-            <DayMenu plan={plan} activeDay={activeDay} dispatch={dispatch} hasDay={Boolean(day)} />
-            <Button onClick={() => setDayEditorOpen(false)}>{t("Fatto")}</Button>
-          </SheetFooter>
-        </SheetContent>
-      </Sheet>
+      <ExercisePicker
+        open={picker.open}
+        onOpenChange={(open) => setPicker((p) => ({ open, replace: open ? p.replace : null }))}
+        exercises={exercises}
+        favorites={favorites}
+        onToggleFavorite={toggleFavorite}
+        onPick={addExercise}
+        onCreated={onCustomCreated}
+        usedIds={usedIds}
+        dayLabel={currentDayLabel}
+        replaceMode={Boolean(picker.replace)}
+      />
 
-      {dialog}
+      <WorkoutPreview
+        open={preview}
+        onOpenChange={setPreview}
+        plan={plan}
+        byId={byId}
+        clientName={clientName}
+        onShare={() => {
+          setPreview(false);
+          setShare({ open: true, exerciseId: null });
+        }}
+      />
+
+      <ShareDialog
+        open={share.open}
+        onOpenChange={(open) => setShare((s) => ({ open, exerciseId: open ? s.exerciseId : null }))}
+        kind="workout"
+        planId={plan.id}
+        prepare={ensureSaved}
+        body={exportBody}
+        client={client}
+        defaultMessage={shareMessage ?? DEFAULT_SHARE_MESSAGE.workout}
+        fileBase={share.exerciseId ? `Esercizio - ${shareExerciseName}` : ["Scheda allenamento", clientName, plan.name.trim()].filter(Boolean).join(" - ")}
+        parts={share.exerciseId ? exerciseParts(share.exerciseId) : workoutImageParts(plan)}
+        pdfStyles
+        imagesOnly={Boolean(share.exerciseId)}
+        title={share.exerciseId ? "Condividi l'esercizio" : undefined}
+      />
+
+      <QuickClientDialog
+        open={quickClient.open}
+        initialName={quickClient.name}
+        onOpenChange={(open) => setQuickClient((q) => ({ ...q, open }))}
+        onCreated={(c) => {
+          const option: ClientOption = { id: c.id, firstName: c.firstName, lastName: c.lastName, phone: c.phone, avatarUrl: c.avatarUrl, goal: c.goal, status: c.status, workout: null, nutrition: null };
+          setExtraClients((list) => [...list, option]);
+          if (!duplicateFor) setClient(c.id, [...clients, option]);
+        }}
+      />
+
+      <DuplicateDialog open={duplicateFor} onOpenChange={setDuplicateFor} clients={clients} busy={busy === "duplicate"} onConfirm={duplicateForClient} />
+      {leaveDialog}
     </>
   );
 }
 
-type Dispatch = ReturnType<typeof useWorkoutEditor>["dispatch"];
+/* ------------------------------------------------------------------------- */
 
-function DayFields({ plan, activeDay, dispatch }: { plan: WorkoutPlan; activeDay: number; dispatch: Dispatch }) {
-  const { t } = useI18n();
-  const day = plan.days.find((d) => d.weekday === activeDay)!;
-  const estimate = estimateDayMinutes(day.exercises);
-  const [duration, setDuration] = React.useState(day.durationMinutes ? String(day.durationMinutes) : "");
-  // Keep the input in sync when another day is selected or the stored value changes.
-  const syncKey = `${day.id}:${day.durationMinutes ?? ""}`;
-  const [prevSyncKey, setPrevSyncKey] = React.useState(syncKey);
-  if (prevSyncKey !== syncKey) {
-    setPrevSyncKey(syncKey);
-    setDuration(day.durationMinutes ? String(day.durationMinutes) : "");
-  }
+function DayNotes({ value, onChange }: { value: string | null; onChange: (v: string | null) => void }) {
+  const [open, setOpen] = React.useState(Boolean(value));
+  if (!open)
+    return (
+      <button type="button" onClick={() => setOpen(true)} className="mt-0.5 rounded-md px-0.5 text-[13px] font-medium text-forest hover:underline">
+        + Note del giorno
+      </button>
+    );
+  return (
+    <Textarea
+      aria-label="Note del giorno"
+      rows={2}
+      maxLength={1000}
+      value={value ?? ""}
+      autoFocus={!value}
+      placeholder="Es. riscaldamento 10 minuti, focus sulla tecnica"
+      onChange={(e) => onChange(e.target.value || null)}
+      className="mt-2 text-[16px] md:text-[14px]"
+    />
+  );
+}
+
+/* --------------------------------- Days --------------------------------- */
+
+function DaysList({
+  days,
+  activeId,
+  onSelect,
+  onAdd,
+  onRename,
+  onDuplicate,
+  onMove,
+  onRemove,
+}: {
+  days: WorkoutDay[];
+  activeId: string | null;
+  onSelect: (id: string) => void;
+  onAdd: () => void;
+  onRename: (d: WorkoutDay) => void;
+  onDuplicate: (d: WorkoutDay) => void;
+  onMove: (d: WorkoutDay, dir: -1 | 1) => void;
+  onRemove: (d: WorkoutDay) => void;
+}) {
+  const full = days.length >= MAX_DAYS;
+  const menu = (d: WorkoutDay, i: number) => (
+    <DropdownMenuContent align="start" className="w-56">
+      <DropdownMenuItem onSelect={() => onRename(d)}>
+        <Pencil /> Rinomina
+      </DropdownMenuItem>
+      <DropdownMenuItem onSelect={() => onDuplicate(d)} disabled={full}>
+        <Copy /> Duplica
+      </DropdownMenuItem>
+      <DropdownMenuItem onSelect={() => onMove(d, -1)} disabled={i === 0}>
+        <ArrowUp /> Sposta prima
+      </DropdownMenuItem>
+      <DropdownMenuItem onSelect={() => onMove(d, 1)} disabled={i === days.length - 1}>
+        <ArrowDown /> Sposta dopo
+      </DropdownMenuItem>
+      <DropdownMenuSeparator />
+      <DropdownMenuItem destructive onSelect={() => onRemove(d)}>
+        <Trash2 /> Elimina giorno
+      </DropdownMenuItem>
+    </DropdownMenuContent>
+  );
 
   return (
     <>
-      <Field label={t("Titolo allenamento")} htmlFor={`title-${day.id}`}>
-        <Input id={`title-${day.id}`} value={day.title ?? ""} maxLength={80} placeholder={t("Es. Gambe e glutei")} onChange={(e) => dispatch({ type: "update-day", patch: { title: e.target.value || null } })} />
-      </Field>
-      <Field label={t("Categoria")}>
-        <Select
-          aria-label={t("Categoria")}
-          value={day.category ?? "none"}
-          onValueChange={(v) => dispatch({ type: "update-day", patch: { category: v === "none" ? null : (v as (typeof WORKOUT_CATEGORIES)[number]) } })}
-          options={[{ value: "none", label: t("Nessuna") }, ...WORKOUT_CATEGORIES.map((c) => ({ value: c, label: t(WORKOUT_CATEGORY_LABELS[c]) }))]}
-        />
-      </Field>
-      <Field label={t("Obiettivo")}>
-        <Select
-          aria-label={t("Obiettivo")}
-          value={day.goal ?? "none"}
-          onValueChange={(v) => dispatch({ type: "update-day", patch: { goal: v === "none" ? null : (v as (typeof GOALS)[number]) } })}
-          options={[{ value: "none", label: t("Nessuno") }, ...GOALS.map((g) => ({ value: g, label: t(GOAL_LABELS[g]) }))]}
-        />
-      </Field>
-      <Field label={t("Durata stimata")} htmlFor={`dur-${day.id}`} hint={day.durationMinutes ? undefined : estimate ? t("Calcolata: ≈ {estimate} min", { estimate }) : undefined}>
-        <div className="relative">
-          <Input
-            id={`dur-${day.id}`}
-            inputMode="numeric"
-            value={duration}
-            placeholder={estimate ? `≈ ${estimate}` : t("Automatica")}
-            onChange={(e) => setDuration(e.target.value.replace(/[^\d]/g, "").slice(0, 3))}
-            onBlur={() => {
-              const n = duration ? Number(duration) : null;
-              if (n === null) return dispatch({ type: "update-day", patch: { durationMinutes: null } });
-              if (n < 5 || n > 300) {
-                toast.error(t("Durata tra 5 e 300 minuti"));
-                return setDuration(day.durationMinutes ? String(day.durationMinutes) : "");
-              }
-              dispatch({ type: "update-day", patch: { durationMinutes: n } });
-            }}
-            className="pr-12"
-          />
-          <span className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-[13px] text-muted-foreground">min</span>
+      {/* Desktop: vertical list */}
+      <ul className="flex flex-col gap-1.5 max-lg:hidden">
+        {days.map((d, i) => {
+          const active = d.id === activeId;
+          return (
+            <li key={d.id} className={cn("flex items-center rounded-2xl border transition-colors", active ? "border-primary/40 bg-pale" : "bg-card hover:bg-muted")}>
+              <button type="button" onClick={() => onSelect(d.id)} aria-current={active || undefined} className="flex min-w-0 flex-1 flex-col rounded-2xl px-3.5 py-2.5 text-left outline-none focus-visible:ring-[3px] focus-visible:ring-ring/30">
+                <span className={cn("truncate text-[14px] font-semibold", active && "text-forest")}>{dayLabel(d, i)}</span>
+                <span className="text-[12px] text-muted-foreground">{d.exercises.length === 1 ? "1 esercizio" : `${d.exercises.length} esercizi`}</span>
+              </button>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="ghost" size="icon-sm" className="mr-1.5 shrink-0" aria-label={`Opzioni ${dayLabel(d, i)}`}>
+                    <MoreHorizontal />
+                  </Button>
+                </DropdownMenuTrigger>
+                {menu(d, i)}
+              </DropdownMenu>
+            </li>
+          );
+        })}
+        <li>
+          <button
+            type="button"
+            onClick={onAdd}
+            disabled={full}
+            className="flex w-full items-center gap-2.5 rounded-2xl border border-dashed px-3.5 py-2.5 text-[14px] font-semibold text-forest outline-none hover:bg-pale focus-visible:ring-[3px] focus-visible:ring-ring/30 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <span className="grid size-7 place-items-center rounded-full bg-primary text-white">
+              <Plus className="size-4" strokeWidth={2.5} />
+            </span>
+            {full ? "Massimo 7 giorni" : "Aggiungi giorno"}
+          </button>
+        </li>
+      </ul>
+
+      {/* Phones and tablets: horizontal chips */}
+      <div className="flex items-center gap-2 lg:hidden">
+        <div className="scrollbar-none -mx-1 flex min-w-0 flex-1 gap-1.5 overflow-x-auto px-1 py-0.5" role="tablist" aria-label="Giorni della scheda">
+          {days.map((d, i) => {
+            const active = d.id === activeId;
+            return (
+              <div key={d.id} className={cn("flex shrink-0 items-center rounded-full border", active ? "border-primary bg-pale" : "bg-card")}>
+                <button type="button" role="tab" aria-selected={active} onClick={() => onSelect(d.id)} className={cn("flex h-10 max-w-[190px] items-center gap-1.5 pl-3.5 text-[13.5px] font-semibold outline-none", active ? "pr-0.5" : "pr-3")}>
+                  <span className={cn("truncate", active && "text-forest")}>{dayLabel(d, i)}</span>
+                  <span className="rounded-full bg-muted px-1.5 text-[11px] text-muted-foreground tabular">{d.exercises.length}</span>
+                </button>
+                {active && (
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <button type="button" className="grid size-9 place-items-center rounded-full text-forest" aria-label={`Opzioni ${dayLabel(d, i)}`}>
+                        <MoreHorizontal className="size-4" />
+                      </button>
+                    </DropdownMenuTrigger>
+                    {menu(d, i)}
+                  </DropdownMenu>
+                )}
+              </div>
+            );
+          })}
         </div>
-      </Field>
-      <Field label={t("Note")} htmlFor={`notes-${day.id}`} optional className="md:col-span-2 xl:col-span-4">
-        <Textarea
-          id={`notes-${day.id}`}
-          rows={2}
-          maxLength={1000}
-          value={day.notes ?? ""}
-          placeholder={t("Es. Focus forza, riscaldamento specifico 10′")}
-          onChange={(e) => dispatch({ type: "update-day", patch: { notes: e.target.value || null } })}
-        />
-      </Field>
+        <Button size="round-sm" className="shrink-0" onClick={onAdd} disabled={full} aria-label={full ? "Massimo 7 giorni" : "Aggiungi giorno"} title="Aggiungi giorno">
+          <Plus strokeWidth={2.5} />
+        </Button>
+      </div>
     </>
   );
 }
 
-function DayMenu({ plan, activeDay, dispatch, hasDay }: { plan: WorkoutPlan; activeDay: number; dispatch: Dispatch; hasDay: boolean }) {
-  const { t } = useI18n();
-  const confirm = useConfirm();
-  if (!hasDay) return <span />;
-  const day = plan.days.find((d) => d.weekday === activeDay)!;
+/* ------------------------------- Exercises ------------------------------- */
+
+function ExerciseList({
+  items,
+  byId,
+  supersets,
+  selectedId,
+  onOpen,
+  onMove,
+  onMoveStep,
+  onRemove,
+}: {
+  items: WorkoutDay["exercises"];
+  byId: Map<string, Exercise>;
+  supersets: Map<string, SupersetInfo>;
+  selectedId: string | null;
+  onOpen: (id: string) => void;
+  onMove: (from: number, to: number) => void;
+  onMoveStep: (id: string, dir: -1 | 1) => void;
+  onRemove: (id: string) => void;
+}) {
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 220, tolerance: 6 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+  );
+  const nameOf = (id: UniqueIdentifier) => byId.get(items.find((e) => e.id === id)?.exerciseId ?? "")?.name ?? "Esercizio";
+  const posOf = (id: UniqueIdentifier) => items.findIndex((e) => e.id === id) + 1;
+  const announcements: Announcements = {
+    onDragStart: ({ active }) => `Hai preso ${nameOf(active.id)}, posizione ${posOf(active.id)} di ${items.length}.`,
+    onDragOver: ({ active, over }) => (over ? `${nameOf(active.id)} sopra la posizione ${posOf(over.id)}.` : `${nameOf(active.id)} fuori dall'elenco.`),
+    onDragEnd: ({ active, over }) => (over ? `${nameOf(active.id)} spostato in posizione ${posOf(over.id)}.` : `${nameOf(active.id)} rilasciato.`),
+    onDragCancel: ({ active }) => `Spostamento annullato: ${nameOf(active.id)} è tornato al suo posto.`,
+  };
+  const onDragEnd = ({ active, over }: DragEndEvent) => {
+    if (!over || active.id === over.id) return;
+    onMove(posOf(active.id) - 1, posOf(over.id) - 1);
+  };
+
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button variant="outline" size="icon" aria-label={t("Opzioni per {day}", { day: t(WEEKDAY_LABELS[activeDay]) })}>
-          <MoreHorizontal />
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent className="w-60">
-        <DropdownMenuSub>
-          <DropdownMenuSubTrigger>
-            <Copy /> {t("Copia allenamento su…")}
-          </DropdownMenuSubTrigger>
-          <DropdownMenuSubContent>
-            {WEEKDAY_LABELS.map((x) => t(x)).map((label, i) =>
-              i === activeDay ? null : (
-                <DropdownMenuItem
-                  key={label}
-                  onSelect={async () => {
-                    const exists = plan.days.some((d) => d.weekday === i);
-                    if (exists && !(await confirm({ title: t("Sostituire {label}?", { label }), description: t("L'allenamento di {label} verrà sostituito con una copia di {value}.", { label: label.toLowerCase(), value: t(WEEKDAY_LABELS[activeDay]).toLowerCase() }), confirmLabel: t("Sostituisci") })))
-                      return;
-                    dispatch({ type: "copy-day", from: activeDay, to: i });
-                    toast.success(t("Copiato su {label}", { label: label.toLowerCase() }));
-                  }}
-                >
-                  {label}
-                  {plan.days.some((d) => d.weekday === i) && <span className="ml-auto text-[11.5px] text-muted-foreground">sostituisci</span>}
-                </DropdownMenuItem>
-              ),
-            )}
-          </DropdownMenuSubContent>
-        </DropdownMenuSub>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem
-          destructive
-          onSelect={async () => {
-            if (day.exercises.length && !(await confirm({ title: t("Rimuovere l'allenamento di {value}?", { value: t(WEEKDAY_LABELS[activeDay]).toLowerCase() }), description: t("{n} esercizi verranno rimossi da questa scheda.", { n: day.exercises.length }), confirmLabel: t("Rimuovi"), destructive: true })))
-              return;
-            dispatch({ type: "remove-day", weekday: activeDay });
-          }}
-        >
-          <Trash2 /> {t("Rimuovi giorno")}
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <DndContext
+      id="workout-exercises"
+      sensors={sensors}
+      collisionDetection={closestCenter}
+      modifiers={[restrictToVerticalAxis]}
+      onDragEnd={onDragEnd}
+      accessibility={{ announcements, screenReaderInstructions: { draggable: "Per spostare un esercizio premi spazio o invio, usa le frecce su e giù e premi di nuovo spazio o invio. Esc annulla." } }}
+    >
+      <SortableContext items={items.map((e) => e.id)} strategy={verticalListSortingStrategy}>
+        <ol className="mt-3 flex flex-col gap-2" aria-label="Esercizi del giorno">
+          {items.map((item, index) => (
+            <ExerciseRow
+              key={item.id}
+              item={item}
+              index={index}
+              total={items.length}
+              exercise={byId.get(item.exerciseId)}
+              superset={supersets.get(item.id)}
+              selected={selectedId === item.id}
+              onOpen={() => onOpen(item.id)}
+              onMoveStep={(dir) => onMoveStep(item.id, dir)}
+              onRemove={() => onRemove(item.id)}
+            />
+          ))}
+        </ol>
+      </SortableContext>
+    </DndContext>
+  );
+}
+
+function ExerciseRow({
+  item,
+  index,
+  total,
+  exercise,
+  superset,
+  selected,
+  onOpen,
+  onMoveStep,
+  onRemove,
+}: {
+  item: WorkoutDay["exercises"][number];
+  index: number;
+  total: number;
+  exercise: Exercise | undefined;
+  superset: SupersetInfo | undefined;
+  selected: boolean;
+  onOpen: () => void;
+  onMoveStep: (dir: -1 | 1) => void;
+  onRemove: () => void;
+}) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: item.id });
+  const name = exercise?.name ?? "Esercizio";
+  return (
+    <li
+      ref={setNodeRef}
+      data-exercise-id={item.id}
+      style={{ transform: CSS.Transform.toString(transform), transition }}
+      className={cn(
+        "relative flex items-center gap-1 rounded-2xl border bg-card pr-1 transition-[box-shadow,background-color]",
+        selected ? "border-primary/50 bg-pale/70 ring-2 ring-primary/20" : "hover:bg-muted/60",
+        superset && "border-l-4 border-l-brand",
+        isDragging && "z-10 shadow-raised",
+      )}
+    >
+      <button
+        type="button"
+        className="grid h-14 w-8 shrink-0 cursor-grab touch-none place-items-center rounded-l-2xl text-muted-foreground/70 active:cursor-grabbing"
+        aria-label={`Trascina per spostare ${name}`}
+        {...attributes}
+        {...listeners}
+      >
+        <GripVertical className="size-4" />
+      </button>
+      <button type="button" onClick={onOpen} className="flex min-w-0 flex-1 items-center gap-3 rounded-xl py-2 text-left outline-none focus-visible:ring-[3px] focus-visible:ring-ring/30">
+        <Thumb src={exercise?.imageUrls[0]} className="size-12 rounded-xl" sizes="48px" />
+        <span className="min-w-0 flex-1 leading-tight">
+          <span className="flex items-baseline gap-1.5">
+            <span className="text-[12px] font-semibold text-muted-foreground tabular">{superset ? `${superset.label}${superset.index}` : `${index + 1}.`}</span>
+            <span className="truncate text-[14.5px] font-semibold">{name}</span>
+          </span>
+          <span className="mt-0.5 block truncate text-[12.5px] text-muted-foreground tabular">
+            {superset?.isFirst ? `${supersetKind(superset.size)} · ` : ""}
+            {prescription(item)}
+          </span>
+          {item.notes && <span className="mt-0.5 block truncate text-[12px] text-muted-foreground/90 italic">{item.notes}</span>}
+        </span>
+        <ChevronRight className="size-4 shrink-0 text-muted-foreground/60 lg:hidden" aria-hidden />
+      </button>
+      <div className="flex shrink-0 flex-col max-sm:hidden">
+        <button type="button" onClick={() => onMoveStep(-1)} disabled={index === 0} className="grid size-7 place-items-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-30" aria-label={`Sposta su ${name}`}>
+          <ArrowUp className="size-4" />
+        </button>
+        <button type="button" onClick={() => onMoveStep(1)} disabled={index === total - 1} className="grid size-7 place-items-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-30" aria-label={`Sposta giù ${name}`}>
+          <ArrowDown className="size-4" />
+        </button>
+      </div>
+      <button type="button" onClick={onRemove} className="grid size-9 shrink-0 place-items-center rounded-lg text-muted-foreground hover:bg-danger-soft hover:text-destructive max-sm:hidden" aria-label={`Elimina ${name}`}>
+        <Trash2 className="size-4" />
+      </button>
+    </li>
   );
 }

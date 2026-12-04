@@ -8,7 +8,9 @@ import {
   FOOD_CATEGORIES,
   FOOD_UNITS,
   GENDERS,
+  CUSTOM_SLOT_RE,
   GOALS,
+  MAX_DAYS,
   MEAL_SLOTS,
   MEAL_UNITS,
   MUSCLE_GROUPS,
@@ -60,6 +62,13 @@ export const coachProfileInput = z.object({
 });
 export type CoachProfileInput = z.output<typeof coachProfileInput>;
 
+export const coachPreferencesInput = z.object({
+  favoriteExerciseIds: z.array(idSchema).max(500).default([]),
+  shareMessageWorkout: optText(600),
+  shareMessageNutrition: optText(600),
+});
+export type CoachPreferencesInput = z.output<typeof coachPreferencesInput>;
+
 /* ----------------------------------------------------------------------------
  * Clients
  * -------------------------------------------------------------------------- */
@@ -95,6 +104,9 @@ export const exerciseInput = z.object({
   difficulty: z.enum(DIFFICULTIES),
   instructions: z.array(text(400).min(1, "Il passaggio è vuoto")).max(12),
   imageUrls: z.array(imageUrl).max(2),
+  notes: optText(600),
+  /** false = created inside a sheet without "Salva nella mia libreria". */
+  hidden: z.boolean().default(false),
 });
 export type ExerciseInput = z.output<typeof exerciseInput>;
 
@@ -111,6 +123,8 @@ export const workoutExerciseInput = z.object({
   tempo: optText(16),
   notes: optText(300),
   supersetId: z.string().max(40).nullish().transform((v) => v ?? null),
+  rpe: z.number("RPE non valido").min(1, "RPE tra 1 e 10").max(10, "RPE tra 1 e 10").multipleOf(0.5, "RPE: usa numeri interi o mezzi").nullish().transform((v) => v ?? null),
+  rir: z.number("RIR non valido").int("RIR: numero intero").min(0, "RIR tra 0 e 10").max(10, "RIR tra 0 e 10").nullish().transform((v) => v ?? null),
 });
 
 export const workoutDayInput = z.object({
@@ -121,7 +135,7 @@ export const workoutDayInput = z.object({
   goal: z.enum(GOALS).nullish().transform((v) => v ?? null),
   durationMinutes: optRange(5, 300, "Durata"),
   notes: optText(1000),
-  exercises: z.array(workoutExerciseInput).max(40, "Massimo 40 esercizi per giorno"),
+  exercises: z.array(workoutExerciseInput).max(80, "Massimo 80 esercizi per giorno"),
 });
 
 export const workoutPlanInput = z
@@ -131,7 +145,7 @@ export const workoutPlanInput = z
     name: text(100).min(1, "Dai un nome alla scheda"),
     status: z.enum(["draft", "published"]),
     notes: optText(1000),
-    days: z.array(workoutDayInput).max(7),
+    days: z.array(workoutDayInput).max(MAX_DAYS, "Massimo 7 giorni di allenamento"),
   })
   .superRefine((plan, ctx) => {
     const seen = new Set<number>();
@@ -150,14 +164,15 @@ export type WorkoutPlanInput = z.output<typeof workoutPlanInput>;
 /* ----------------------------------------------------------------------------
  * Foods & recipes
  * -------------------------------------------------------------------------- */
+/** Values per 100 g: each one optional (unknown values are never estimated). */
 export const nutrientsPer100 = z
   .object({
-    kcal: range(0, 900, "Energia"),
-    protein: range(0, 100, "Proteine"),
-    carbs: range(0, 100, "Carboidrati"),
-    fat: range(0, 100, "Grassi"),
+    kcal: optRange(0, 900, "Calorie"),
+    protein: optRange(0, 100, "Proteine"),
+    carbs: optRange(0, 100, "Carboidrati"),
+    fat: optRange(0, 100, "Grassi"),
   })
-  .refine((n) => n.protein + n.carbs + n.fat <= 100.5, {
+  .refine((n) => (n.protein ?? 0) + (n.carbs ?? 0) + (n.fat ?? 0) <= 100.5, {
     message: "Proteine, carboidrati e grassi superano 100 g ogni 100 g",
     path: ["protein"],
   });
@@ -171,6 +186,7 @@ export const foodInput = z.object({
   servingLabel: optText(60),
   per100: nutrientsPer100,
   sourceRef: optText(120),
+  notes: optText(600),
 });
 export type FoodInput = z.output<typeof foodInput>;
 
@@ -184,16 +200,20 @@ export const recipeInput = z.object({
     .array(z.object({ foodId: idSchema, amount: range(1, 5000, "Quantità") }))
     .min(1, "Aggiungi almeno un ingrediente")
     .max(30),
+  preparation: optText(2000),
+  notes: optText(600),
 });
 export type RecipeInput = z.output<typeof recipeInput>;
 
 /* ----------------------------------------------------------------------------
  * Nutrition plans (saved as a whole)
  * -------------------------------------------------------------------------- */
+export const mealSlotSchema = z.union([z.enum(MEAL_SLOTS), z.string().regex(CUSTOM_SLOT_RE, "Pasto non valido") as unknown as z.ZodType<`custom_${string}`>]);
+
 export const mealEntryInput = z.object({
   id: idSchema,
   day: z.number().int().min(0).max(6),
-  slot: z.enum(MEAL_SLOTS),
+  slot: mealSlotSchema,
   position: z.number().int().min(0).max(100),
   foodId: optId,
   name: text(80).min(1, "Inserisci il nome del pasto"),
@@ -206,6 +226,23 @@ export const mealEntryInput = z.object({
   fat: optRange(0, 500, "Grassi"),
   nutritionSource: z.enum(["food", "manual"]).nullish().transform((v) => v ?? null),
   notes: optText(300),
+  alternative: z.boolean().default(false),
+});
+
+const timeKey = z
+  .string()
+  .regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Orario non valido (es. 08:30)")
+  .nullish()
+  .transform((v) => v || null);
+
+export const nutritionSettingsInput = z.object({
+  days: z
+    .array(z.object({ index: z.number().int().min(0).max(6), name: text(40).min(1, "Dai un nome al giorno") }))
+    .min(1, "Aggiungi almeno un giorno")
+    .max(MAX_DAYS, "Massimo 7 giorni"),
+  meals: z
+    .array(z.object({ slot: mealSlotSchema, name: optText(40), time: timeKey, notes: optText(600), preparation: optText(1500), imageUrl: optImageUrl }))
+    .max(12, "Massimo 12 pasti al giorno"),
 });
 
 export const nutritionTargetsInput = z.object({
@@ -224,9 +261,15 @@ export const nutritionPlanInput = z
     status: z.enum(["draft", "published"]),
     weekStart: optDateKey,
     targets: nutritionTargetsInput,
-    meals: z.array(mealEntryInput).max(400),
+    settings: nutritionSettingsInput,
+    meals: z.array(mealEntryInput).max(600),
   })
   .superRefine((plan, ctx) => {
+    const days = new Set(plan.settings.days.map((d) => d.index));
+    if (days.size !== plan.settings.days.length) ctx.addIssue({ code: "custom", message: "Giorno duplicato nella scheda", path: ["settings"] });
+    const slots = new Set(plan.settings.meals.map((m) => m.slot));
+    if (slots.size !== plan.settings.meals.length) ctx.addIssue({ code: "custom", message: "Pasto duplicato nella scheda", path: ["settings"] });
+    if (plan.meals.some((m) => !days.has(m.day) || !slots.has(m.slot))) ctx.addIssue({ code: "custom", message: "Un alimento appartiene a un giorno o pasto rimosso", path: ["meals"] });
     if (plan.status === "published") {
       if (!plan.clientId) ctx.addIssue({ code: "custom", message: "Seleziona un cliente prima di pubblicare", path: ["clientId"] });
       if (plan.meals.length === 0) ctx.addIssue({ code: "custom", message: "Aggiungi almeno un pasto prima di pubblicare", path: ["meals"] });

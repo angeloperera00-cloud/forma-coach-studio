@@ -1,12 +1,13 @@
 import "server-only";
 import { createClient, type PostgrestError, type SupabaseClient } from "@supabase/supabase-js";
 import type { Repository, FoodRecord, MediaUpload } from "../repository";
-import { AppError, ConflictError, NotFoundError } from "../repository";
+import { AppError, ConflictError, NotFoundError, SCHEMA_UPDATE_MESSAGE } from "../repository";
 import type {
   Activity,
   Appointment,
   Client,
   ClientNote,
+  CoachPreferences,
   CoachProfile,
   Exercise,
   Food,
@@ -21,7 +22,7 @@ import type {
 } from "@/lib/domain/types";
 import type { ClientInput } from "@/lib/domain/schemas";
 import type { MediaFolder } from "@/lib/domain/constants";
-import { weeklyAverage } from "@/lib/domain/nutrition";
+import { normalizeNutritionSettings, weeklyAverage } from "@/lib/domain/nutrition";
 import { uuid } from "@/lib/id";
 import { msg } from "@/lib/i18n/core";
 
@@ -29,6 +30,20 @@ import { msg } from "@/lib/i18n/core";
 type Row = Record<string, any>;
 
 const num = (v: unknown): number | null => (v === null || v === undefined ? null : Number(v));
+
+const toPreferences = (v: unknown): CoachPreferences => {
+  const p = (v && typeof v === "object" ? v : {}) as Partial<CoachPreferences>;
+  return {
+    favoriteExerciseIds: Array.isArray(p.favoriteExerciseIds) ? p.favoriteExerciseIds.filter((x) => typeof x === "string") : [],
+    shareMessageWorkout: typeof p.shareMessageWorkout === "string" ? p.shareMessageWorkout : null,
+    shareMessageNutrition: typeof p.shareMessageNutrition === "string" ? p.shareMessageNutrition : null,
+  };
+};
+
+/** Throws a clear message instead of silently dropping data the old schema can't store. */
+function requireSchema(ready: boolean, needed: boolean) {
+  if (needed && !ready) throw new AppError(SCHEMA_UPDATE_MESSAGE);
+}
 
 function fail(error: PostgrestError | null, context: string): never {
   if (error?.code === "23503" || error?.code === "23001") throw new ConflictError("Elemento collegato ad altri dati: rimuovi prima i riferimenti.");
@@ -60,6 +75,7 @@ const toCoach = (r: Row): CoachProfile => ({
   defaultReps: r.default_reps,
   defaultRestSeconds: r.default_rest_seconds,
   pdfFooter: r.pdf_footer,
+  preferences: toPreferences(r.preferences),
   updatedAt: r.updated_at,
 });
 
@@ -107,7 +123,9 @@ const toExercise = (r: Row): Exercise => ({
   difficulty: r.difficulty,
   instructions: r.instructions ?? [],
   imageUrls: r.image_urls ?? [],
+  notes: r.notes ?? null,
   isCustom: r.is_custom,
+  hidden: r.hidden ?? false,
   createdAt: r.created_at,
   updatedAt: r.updated_at,
 });
@@ -122,6 +140,8 @@ const toWorkoutExercise = (r: Row): WorkoutExercise => ({
   tempo: r.tempo,
   notes: r.notes,
   supersetId: r.superset_id,
+  rpe: num(r.rpe),
+  rir: num(r.rir),
 });
 
 const toWorkoutDay = (r: Row): WorkoutDay => ({
@@ -156,19 +176,30 @@ const toFood = (r: Row): Food => ({
   unit: r.unit,
   servingSize: Number(r.serving_size),
   servingLabel: r.serving_label,
-  per100: { kcal: Number(r.kcal_100), protein: Number(r.protein_100), carbs: Number(r.carbs_100), fat: Number(r.fat_100) },
+  per100: { kcal: num(r.kcal_100), protein: num(r.protein_100), carbs: num(r.carbs_100), fat: num(r.fat_100) },
   servings: num(r.servings),
   ingredients: [...(r.recipe_ingredients ?? [])]
     .sort((a: Row, b: Row) => a.position - b.position)
     .map((i: Row) => ({ foodId: i.food_id, amount: Number(i.amount) })),
   source: r.source,
   sourceRef: r.source_ref,
+  notes: r.notes ?? null,
+  preparation: r.preparation ?? null,
   isCustom: r.is_custom,
   createdAt: r.created_at,
   updatedAt: r.updated_at,
 });
 
-const fromFood = (f: FoodRecord): Row => ({
+const fromFood = (f: FoodRecord, schemaReady: boolean): Row => {
+  const unknown = f.per100.kcal === null || f.per100.protein === null || f.per100.carbs === null || f.per100.fat === null;
+  requireSchema(schemaReady, unknown || Boolean(f.notes) || Boolean(f.preparation));
+  return {
+    ...fromFoodBase(f),
+    ...(schemaReady ? { notes: f.notes, preparation: f.preparation } : {}),
+  };
+};
+
+const fromFoodBase = (f: FoodRecord): Row => ({
   name: f.name,
   category: f.category,
   kind: f.kind,
@@ -202,6 +233,7 @@ const toMeal = (r: Row): MealEntry => ({
   fat: num(r.fat),
   nutritionSource: r.nutrition_source,
   notes: r.notes,
+  alternative: r.alternative ?? false,
 });
 
 const toNutritionPlan = (r: Row): NutritionPlan => ({
@@ -215,7 +247,10 @@ const toNutritionPlan = (r: Row): NutritionPlan => ({
   publishedAt: r.published_at,
   createdAt: r.created_at,
   updatedAt: r.updated_at,
-  meals: [...(r.meal_entries ?? [])].map(toMeal).sort((a, b) => a.day - b.day || a.position - b.position),
+  ...(() => {
+    const meals = [...(r.meal_entries ?? [])].map(toMeal).sort((a, b) => a.day - b.day || a.position - b.position);
+    return { meals, settings: normalizeNutritionSettings(r.settings, meals) };
+  })(),
 });
 
 const toProgress = (r: Row): ProgressRecord => ({
@@ -274,10 +309,20 @@ export function createSupabaseRepository(url: string, serviceRoleKey: string, sc
   // Service role: storage uploads only (after server-side authorization), and the default scope.
   const sb = createClient(url, serviceRoleKey, {
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
-    global: { headers: { "x-application-name": "forma-coach" } },
+    global: { headers: { "x-application-name": "tonia-studio" } },
   });
   const resolve: DataScope = scope ?? (async () => ({ client: sb, coachId: null }));
   const db = async () => (await resolve()).client;
+
+  // Is supabase/migrations/20261204000000_tonia.sql applied? (re-checked every minute while missing)
+  let schemaCheck: { ready: boolean; at: number } | null = null;
+  async function schemaReady(): Promise<boolean> {
+    if (schemaCheck && (schemaCheck.ready || Date.now() - schemaCheck.at < 60_000)) return schemaCheck.ready;
+    const { error } = await sb.rpc("tonia_schema_version");
+    schemaCheck = { ready: !error, at: Date.now() };
+    if (error) console.warn("[supabase] Tonia migration not applied yet: new features will ask to update the database.");
+    return schemaCheck.ready;
+  }
 
   async function getWorkoutPlan(id: string) {
     const row = await run<Row | null>(
@@ -319,6 +364,15 @@ export function createSupabaseRepository(url: string, serviceRoleKey: string, sc
       if (row) return toCoach(row);
       const created = await run<Row>(client.from("coach_profile").insert(coachId ? { coach_id: coachId } : {}).select("*").single(), "getCoach.init");
       return toCoach(created);
+    },
+    async updatePreferences(prefs) {
+      requireSchema(await schemaReady(), true);
+      const { client, coachId } = await resolve();
+      const current = await this.getCoach();
+      const next = { ...current.preferences, ...prefs };
+      const own = client.from("coach_profile").update({ preferences: next });
+      const row = await run<Row>((coachId ? own.eq("coach_id", coachId) : own.is("coach_id", null)).select("*").single(), "updatePreferences");
+      return toCoach(row);
     },
     async updateCoach(i) {
       const { client, coachId } = await resolve();
@@ -387,15 +441,17 @@ export function createSupabaseRepository(url: string, serviceRoleKey: string, sc
       await run((await db()).from("client_notes").delete().eq("id", id), "deleteClientNote");
     },
 
-    async listExercises() {
+    async listExercises(opts) {
       const rows = await run((await db()).from("exercises").select("*").order("name"), "listExercises");
-      return rows.map(toExercise);
+      return rows.map(toExercise).filter((e) => opts?.includeHidden || !e.hidden);
     },
     async getExercise(id) {
       const row = await run<Row | null>((await db()).from("exercises").select("*").eq("id", id).maybeSingle(), "getExercise");
       return row ? toExercise(row) : null;
     },
     async createExercise(i) {
+      const ready = await schemaReady();
+      requireSchema(ready, i.hidden || Boolean(i.notes));
       const row = await run<Row>(
         (await db())
           .from("exercises")
@@ -408,6 +464,7 @@ export function createSupabaseRepository(url: string, serviceRoleKey: string, sc
             instructions: i.instructions,
             image_urls: i.imageUrls,
             is_custom: true,
+            ...(ready ? { notes: i.notes, hidden: i.hidden } : {}),
           })
           .select("*")
           .single(),
@@ -416,6 +473,8 @@ export function createSupabaseRepository(url: string, serviceRoleKey: string, sc
       return toExercise(row);
     },
     async updateExercise(id, i) {
+      const ready = await schemaReady();
+      requireSchema(ready, i.hidden || Boolean(i.notes));
       const row = await run<Row | null>(
         (await db())
           .from("exercises")
@@ -427,6 +486,7 @@ export function createSupabaseRepository(url: string, serviceRoleKey: string, sc
             difficulty: i.difficulty,
             instructions: i.instructions,
             image_urls: i.imageUrls,
+            ...(ready ? { notes: i.notes, hidden: i.hidden } : {}),
           })
           .eq("id", id)
           .select("*")
@@ -473,6 +533,7 @@ export function createSupabaseRepository(url: string, serviceRoleKey: string, sc
     },
     getWorkoutPlan,
     async saveWorkoutPlan(input) {
+      requireSchema(await schemaReady(), input.days.some((d) => d.exercises.some((e) => e.rpe !== null || e.rir !== null)));
       await run((await db()).rpc("save_workout_plan_checked", { p: input }), "saveWorkoutPlan");
       const plan = await getWorkoutPlan(input.id);
       if (!plan) throw new AppError("Salvataggio non riuscito");
@@ -495,12 +556,12 @@ export function createSupabaseRepository(url: string, serviceRoleKey: string, sc
     },
     getFood,
     async createFood(record) {
-      const row = await run<Row>((await db()).from("foods").insert(fromFood(record)).select("id").single(), "createFood");
+      const row = await run<Row>((await db()).from("foods").insert(fromFood(record, await schemaReady())).select("id").single(), "createFood");
       await replaceIngredients(row.id, record);
       return (await getFood(row.id))!;
     },
     async updateFood(id, record) {
-      const row = await run<Row | null>((await db()).from("foods").update(fromFood(record)).eq("id", id).select("id").maybeSingle(), "updateFood");
+      const row = await run<Row | null>((await db()).from("foods").update(fromFood(record, await schemaReady())).eq("id", id).select("id").maybeSingle(), "updateFood");
       if (!row) throw new NotFoundError("Alimento non trovato");
       await replaceIngredients(id, record);
       return (await getFood(id))!;
@@ -520,12 +581,13 @@ export function createSupabaseRepository(url: string, serviceRoleKey: string, sc
     async listNutritionPlans(filter) {
       let query = (await db())
         .from("nutrition_plans")
-        .select("id, client_id, name, notes, status, published_at, created_at, updated_at, target_kcal, meal_entries(day, kcal, protein, carbs, fat)")
+        .select("*, meal_entries(*)")
         .order("updated_at", { ascending: false });
       if (filter?.clientId) query = query.eq("client_id", filter.clientId);
       const rows = await run(query, "listNutritionPlans");
       return rows.map((r): NutritionPlanSummary => {
-        const meals = (r.meal_entries ?? []).map((m: Row) => toMeal({ ...m, slot: "lunch", position: 0 }));
+        const meals = (r.meal_entries ?? []).map((m: Row) => toMeal(m));
+        const days = normalizeNutritionSettings(r.settings, meals).days.map((d) => d.index);
         return {
           id: r.id,
           clientId: r.client_id,
@@ -537,13 +599,15 @@ export function createSupabaseRepository(url: string, serviceRoleKey: string, sc
           updatedAt: r.updated_at,
           mealCount: meals.length,
           daysWithMeals: [...new Set<number>(meals.map((m: MealEntry) => m.day))].sort(),
-          avgKcal: weeklyAverage(meals)?.kcal ?? null,
+          avgKcal: weeklyAverage(meals, days)?.kcal ?? null,
           targetKcal: num(r.target_kcal),
         };
       });
     },
     getNutritionPlan,
     async saveNutritionPlan(input) {
+      // Day/meal names, times, alternatives and custom meals need the Tonia migration.
+      requireSchema(await schemaReady(), true);
       await run((await db()).rpc("save_nutrition_plan_checked", { p: input }), "saveNutritionPlan");
       const plan = await getNutritionPlan(input.id);
       if (!plan) throw new AppError("Salvataggio non riuscito");

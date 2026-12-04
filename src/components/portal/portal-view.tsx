@@ -11,7 +11,6 @@ import type { PortalData, PortalExercise } from "@/lib/data/portal";
 import type { MealEntry, NutritionPlan, WorkoutDay, WorkoutPlan } from "@/lib/domain/types";
 import { MEAL_SLOTS, MEAL_SLOT_LABELS, WEEKDAY_LABELS, WEEKDAY_SHORT } from "@/lib/domain/constants";
 import { BrandMark } from "@/components/shell/brand";
-import { LanguageSwitcher } from "@/components/common/language-switcher";
 import { EmptyState, Panel } from "@/components/common/basics";
 import { ExportMenu, downloadFile, withExtension, type ExportFormat } from "@/components/editor/shared";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/misc";
@@ -23,7 +22,7 @@ import { cn } from "@/lib/utils";
  * Read-only area for the person doing the workouts: their published workout and meal plans,
  * with PDF/PNG/JPG downloads. Also used by the coach as a preview (`preview`).
  */
-export function PortalView({ data, locale, preview }: { data: PortalData; locale: Locale; preview?: { backHref: string } }) {
+export function PortalView({ data, preview }: { data: PortalData; locale: Locale; preview?: { backHref: string } }) {
   const { t } = useI18n();
   const coachName = data.coach.studioName || data.coach.fullName;
 
@@ -31,17 +30,15 @@ export function PortalView({ data, locale, preview }: { data: PortalData; locale
     <div className={cn("relative flex flex-col", !preview && "min-h-dvh bg-background")}>
       {!preview && (
         <>
-          <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-80 bg-[radial-gradient(60rem_24rem_at_50%_-10%,rgb(22_131_75/0.12),transparent_70%)]" />
           <header className="relative mx-auto flex w-full max-w-[1040px] items-center justify-between gap-3 px-5 py-5 sm:px-8">
             <div className="flex min-w-0 items-center gap-2.5">
               <BrandMark size={36} />
               <span className="min-w-0 leading-tight">
-                <span className="block truncate text-[16px] font-semibold text-forest">{coachName || "Forma"}</span>
+                <span className="block truncate text-[16px] font-semibold text-forest">{coachName || "Tonia – Personal Trainer"}</span>
                 <span className="block text-[12px] text-muted-foreground">{t("Area cliente")}</span>
               </span>
             </div>
             <div className="flex items-center gap-2">
-              <LanguageSwitcher locale={locale} />
               <form action={signOutAction}>
                 <Button type="submit" variant="outline" size="sm" className="rounded-full">
                   <LogOut /> <span className="max-sm:sr-only">{t("Esci")}</span>
@@ -66,7 +63,7 @@ export function PortalView({ data, locale, preview }: { data: PortalData; locale
         <section className="pt-2">
           <h1 className="text-[28px] leading-tight font-bold tracking-tight sm:text-[34px]">{t("Ciao {name}!", { name: data.client.firstName })}</h1>
           <p className="mt-1.5 text-[15px] text-muted-foreground">
-            {coachName ? t("Ecco le schede e i piani alimentari preparati da {coach}.", { coach: coachName }) : t("Ecco le tue schede e i tuoi piani alimentari.")}
+            {coachName ? t("Ecco le schede di allenamento e alimentari preparate da {coach}.", { coach: coachName }) : t("Ecco le tue schede di allenamento e alimentari.")}
           </p>
         </section>
 
@@ -88,7 +85,7 @@ export function PortalView({ data, locale, preview }: { data: PortalData; locale
           </TabsContent>
           <TabsContent value="nutrition" className="mt-5 flex flex-col gap-5">
             {data.nutrition.length === 0 ? (
-              <EmptyState icon={<Salad />} title={t("Nessun piano alimentare pubblicato")} description={t("Quando il tuo coach pubblica un piano lo trovi qui.")} />
+              <EmptyState icon={<Salad />} title={t("Nessuna scheda alimentare pubblicata")} description={t("Quando viene pubblicata una scheda alimentare la trovi qui.")} />
             ) : (
               data.nutrition.map((plan) => <NutritionCard key={plan.id} plan={plan} clientName={data.client.firstName} />)
             )}
@@ -299,12 +296,12 @@ function NutritionCard({ plan, clientName }: { plan: NutritionPlan; clientName: 
         title={plan.name}
         meta={
           <>
-            {targets.kcal ? t("Obiettivo {kcal} kcal al giorno", { kcal: fmt.number(targets.kcal) }) : t("Piano alimentare")}
+            {targets.kcal ? t("Obiettivo {kcal} kcal al giorno", { kcal: fmt.number(targets.kcal) }) : t("Scheda alimentare")}
             {plan.publishedAt && ` · ${t("pubblicato il {date}", { date: fmt.instant(plan.publishedAt, { day: "numeric", month: "long" }) })}`}
           </>
         }
         notes={plan.notes}
-        actions={<DownloadButton kind="nutrition" id={plan.id} filename={`${t("Piano alimentare")} ${clientName} ${plan.name}`} />}
+        actions={<DownloadButton kind="nutrition" id={plan.id} filename={`${t("Scheda alimentare")} ${clientName} ${plan.name}`} />}
       />
       {days.length === 0 ? (
         <p className="px-5 py-6 text-[13.5px] text-muted-foreground md:px-6">{t("Questo piano non contiene ancora pasti.")}</p>

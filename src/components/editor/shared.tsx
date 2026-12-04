@@ -116,7 +116,7 @@ export function TileInput({ label, display, raw, onCommit, onStep, inputMode = "
     <label
       htmlFor={id}
       className={cn(
-        "group/tile flex min-w-0 cursor-text flex-col items-center justify-center rounded-xl bg-tile px-2 py-1.5 text-center transition-[background-color,box-shadow] duration-150 focus-within:bg-card focus-within:ring-2 focus-within:ring-primary/35 hover:bg-[#ecf1ec]",
+        "group/tile flex min-w-0 cursor-text flex-col items-center justify-center rounded-xl bg-tile px-2 py-1.5 text-center transition-[background-color,box-shadow] duration-150 focus-within:bg-card focus-within:ring-2 focus-within:ring-primary/35 hover:bg-[#ececf0]",
         invalid && "bg-danger-soft ring-2 ring-destructive/40",
         className,
       )}

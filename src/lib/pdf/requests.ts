@@ -6,6 +6,7 @@ import { getSession } from "@/lib/auth/session";
 import { getI18n } from "@/lib/i18n/server";
 import { idSchema, nutritionPlanInput, workoutPlanInput } from "@/lib/domain/schemas";
 import type { CoachProfile, Exercise, NutritionPlan, WorkoutPlan } from "@/lib/domain/types";
+import type { FoodSource } from "@/lib/domain/constants";
 import type { I18n } from "@/lib/i18n/core";
 
 /*
@@ -28,7 +29,7 @@ interface Base {
   i18n: I18n;
 }
 export type WorkoutExport = Base & { plan: WorkoutPlan; exercises: Exercise[] };
-export type NutritionExport = Base & { plan: NutritionPlan };
+export type NutritionExport = Base & { plan: NutritionPlan; sourceOf: (foodId: string) => FoodSource | undefined };
 
 const stamp = () => {
   const now = new Date().toISOString();
@@ -43,7 +44,7 @@ export async function readWorkoutExport(request: Request, id: string): Promise<W
   if (!body.success || !input?.success || input.data.id !== id) return NextResponse.json({ error: i18n.t("Dati non validi") }, { status: 400 });
 
   const repo = getRepository();
-  const [coach, library] = await Promise.all([repo.getCoach(), repo.listExercises()]);
+  const [coach, library] = await Promise.all([repo.getCoach(), repo.listExercises({ includeHidden: true })]);
   const known = new Map(library.map((e) => [e.id, e]));
   // Library data wins; exercises this instance doesn't know come from the editor (local images only).
   const sent = body.data.exercises
@@ -58,6 +59,8 @@ export async function readNutritionExport(request: Request, id: string): Promise
   const body = nutritionBody.safeParse(await request.json().catch(() => null));
   const input = body.success ? nutritionPlanInput.safeParse(body.data.plan) : null;
   if (!body.success || !input?.success || input.data.id !== id) return NextResponse.json({ error: i18n.t("Dati non validi") }, { status: 400 });
-  const coach = await getRepository().getCoach();
-  return { plan: { ...input.data, ...stamp() } as NutritionPlan, clientName: body.data.clientName, coach, i18n };
+  const repo = getRepository();
+  const [coach, foods] = await Promise.all([repo.getCoach(), repo.listFoods()]);
+  const sources = new Map(foods.map((f) => [f.id, f.source]));
+  return { plan: { ...input.data, ...stamp() } as NutritionPlan, clientName: body.data.clientName, coach, i18n, sourceOf: (id) => sources.get(id) };
 }

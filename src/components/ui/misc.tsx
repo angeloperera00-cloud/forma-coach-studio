@@ -64,7 +64,7 @@ export function TabsTrigger({ className, ...props }: React.ComponentProps<typeof
   return (
     <TabsPrimitive.Trigger
       className={cn(
-        "inline-flex h-9 shrink-0 items-center gap-2 rounded-xl px-3.5 text-[13.5px] font-medium text-muted-foreground transition-[color,background-color,box-shadow] outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/30 data-[state=active]:bg-card data-[state=active]:text-forest data-[state=active]:shadow-[0_1px_3px_rgb(18_62_48/0.1)] [&_svg]:size-4",
+        "inline-flex h-9 shrink-0 items-center gap-2 rounded-xl px-3.5 text-[13.5px] font-medium text-muted-foreground transition-[color,background-color,box-shadow] outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/30 data-[state=active]:bg-card data-[state=active]:text-forest data-[state=active]:shadow-[0_1px_3px_rgb(20_20_30/0.1)] [&_svg]:size-4",
         className,
       )}
       {...props}
@@ -100,7 +100,7 @@ export function Segmented<T extends string>({ value, onValueChange, options, cla
           key={o.value}
           value={o.value}
           className={cn(
-            "inline-flex shrink-0 items-center gap-1.5 rounded-xl font-medium text-muted-foreground transition-[color,background-color,box-shadow] outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/30 data-[state=on]:bg-card data-[state=on]:text-forest data-[state=on]:shadow-[0_1px_3px_rgb(18_62_48/0.1)]",
+            "inline-flex shrink-0 items-center gap-1.5 rounded-xl font-medium text-muted-foreground transition-[color,background-color,box-shadow] outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/30 data-[state=on]:bg-card data-[state=on]:text-forest data-[state=on]:shadow-[0_1px_3px_rgb(20_20_30/0.1)]",
             size === "sm" ? "h-7 px-2.5 text-[12.5px]" : "h-8 px-3 text-[13px]",
           )}
         >

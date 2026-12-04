@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import type { Repository, FoodRecord, ActivityInput, MediaUpload } from "../repository";
 import { ConflictError, NotFoundError } from "../repository";
-import { createDemoData, DEMO_DB_VERSION, type DemoDb } from "../seed/demo";
+import { createDemoData, DEMO_DB_VERSION, upgradeDemoDb, type DemoDb } from "../seed/demo";
 import type {
   Activity,
   Appointment,
@@ -84,12 +84,22 @@ async function loadFromDisk(): Promise<DemoDb> {
   try {
     const stat = await fs.stat(file);
     if (state.db && stat.mtimeMs === state.mtimeMs) return state.db;
-    const parsed = JSON.parse(await fs.readFile(file, "utf8")) as DemoDb;
-    if (parsed.version !== DEMO_DB_VERSION) throw new Error("outdated demo data");
+    const raw = await fs.readFile(file, "utf8").catch(() => null);
+    if (raw === null) throw new Error("missing");
+    const parsed = JSON.parse(raw) as DemoDb;
+    if (parsed.version > DEMO_DB_VERSION || parsed.version < 2) throw new Error("unsupported demo data");
+    if (parsed.version < DEMO_DB_VERSION) {
+      // Keep a copy of the old file, then upgrade in place: the coach's data is never thrown away.
+      await fs.writeFile(`${file}.v${parsed.version}.bak`, raw).catch(() => undefined);
+      await persist(upgradeDemoDb(parsed));
+      return state.db!;
+    }
     state.db = parsed;
     state.mtimeMs = stat.mtimeMs;
     return parsed;
-  } catch {
+  } catch (error) {
+    // Unreadable data is set aside (not deleted) before starting from fresh sample data.
+    if (error instanceof Error && error.message !== "missing") await fs.rename(file, `${file}.${unique()}.corrupt`).catch(() => undefined);
     const fresh = createDemoData();
     await persist(fresh);
     return fresh;
@@ -179,6 +189,11 @@ export function createDemoRepository(): Repository {
     mode: "demo",
 
     getCoach: () => read((db) => db.coach),
+    updatePreferences: (prefs) =>
+      write((db) => {
+        db.coach = { ...db.coach, preferences: { ...db.coach.preferences, ...prefs }, updatedAt: now() };
+        return db.coach;
+      }),
     updateCoach: (input) =>
       write((db) => {
         db.coach = { ...db.coach, ...input, updatedAt: now() };
@@ -231,7 +246,7 @@ export function createDemoRepository(): Repository {
         db.clientNotes = db.clientNotes.filter((n) => n.id !== id);
       }),
 
-    listExercises: () => read((db) => [...db.exercises].sort((a, b) => a.name.localeCompare(b.name, "it"))),
+    listExercises: (opts) => read((db) => db.exercises.filter((e) => opts?.includeHidden || !e.hidden).sort((a, b) => a.name.localeCompare(b.name, "it"))),
     getExercise: (id) => read((db) => db.exercises.find((e) => e.id === id) ?? null),
     createExercise: (input) =>
       write((db) => {
@@ -344,6 +359,7 @@ export function createDemoRepository(): Repository {
           status: input.status,
           weekStart: input.weekStart,
           targets: input.targets,
+          settings: input.settings,
           publishedAt: nextPublishedAt(prev, input.status),
           createdAt: prev?.createdAt ?? t,
           updatedAt: t,

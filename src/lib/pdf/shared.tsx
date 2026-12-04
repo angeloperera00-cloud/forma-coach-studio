@@ -2,8 +2,7 @@ import "server-only";
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import React from "react";
-import { Font, StyleSheet, Text, View, Svg, Rect, Path } from "@react-pdf/renderer";
-import type { I18n } from "@/lib/i18n/core";
+import { Font, StyleSheet, Text, View } from "@react-pdf/renderer";
 
 /* --------------------------------- fonts --------------------------------- */
 let fontsReady = false;
@@ -25,73 +24,82 @@ export function registerFonts() {
 }
 
 /* -------------------------------- palette -------------------------------- */
+/** TONIA palette (text colours checked for contrast on white). */
 export const C = {
-  forest: "#123E30",
-  primary: "#16834B",
-  sage: "#DDEBD9",
-  pale: "#F0F6EB",
-  tile: "#F3F6F3",
-  text: "#17221D",
-  muted: "#718078",
-  border: "#E8EEEA",
-  warning: "#A86B12",
+  brand: "#29AEE4",
+  primary: "#0B7DB4",
+  forest: "#0369A1",
+  pale: "#EAF6FC",
+  tile: "#F5F5F7",
+  text: "#242424",
+  muted: "#6B6B70",
+  border: "#E8E8EC",
+  warning: "#7A4A00",
 };
 
+export const BRAND_FOOTER = "Tonia – Personal Trainer";
+
+export type PdfStyle = "simple" | "images";
+/** ?style=simple → "Scheda semplice"; anything else → "Scheda con immagini". */
+export const pdfStyleFrom = (request: Request): PdfStyle => (new URL(request.url).searchParams.get("style") === "simple" ? "simple" : "images");
+
 export const base = StyleSheet.create({
-  page: { fontFamily: "Inter", fontSize: 9.5, color: C.text, paddingTop: 0, paddingBottom: 54, paddingHorizontal: 0, backgroundColor: "#FFFFFF" },
-  body: { paddingHorizontal: 34 },
-  h2: { fontSize: 13, fontWeight: 700, color: C.forest },
+  page: { fontFamily: "Inter", fontSize: 9.5, color: C.text, paddingTop: 30, paddingBottom: 54, paddingHorizontal: 34, backgroundColor: "#FFFFFF" },
+  h2: { fontSize: 13, fontWeight: 700, color: C.text },
   muted: { color: C.muted },
   small: { fontSize: 8, color: C.muted },
-  chip: { fontSize: 7.5, fontWeight: 600, color: C.forest, backgroundColor: C.pale, borderRadius: 6, paddingVertical: 2, paddingHorizontal: 6 },
   notes: { marginTop: 6, padding: 8, borderRadius: 6, backgroundColor: C.tile, fontSize: 8.5, color: C.text, lineHeight: 1.45 },
 });
 
 /* -------------------------------- header --------------------------------- */
-function BrandMark({ size = 22 }: { size?: number }) {
+function BrandMark({ size = 26 }: { size?: number }) {
   return (
-    <Svg width={size} height={size} viewBox="0 0 32 32">
-      <Rect width="32" height="32" rx="9.5" fill="#FFFFFF" fillOpacity={0.12} />
-      <Path d="M11.5 23.5V11a1.75 1.75 0 0 1 1.75-1.75H21.5" stroke="#FFFFFF" strokeWidth={3} strokeLinecap="round" fill="none" />
-      <Path d="M11.5 16.5h6.5" stroke="#8FD19E" strokeWidth={3} strokeLinecap="round" />
-    </Svg>
-  );
-}
-
-export function DocHeader({ kind, title, client, coach, studio, status, i18n }: { kind: string; title: string; client: string | null; coach: string; studio: string | null; status: string; i18n: I18n }) {
-  const { t, fmt } = i18n;
-  return (
-    <View fixed={false} style={{ backgroundColor: C.forest, paddingHorizontal: 34, paddingTop: 26, paddingBottom: 22, marginBottom: 18 }}>
-      <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-          <BrandMark />
-          <View>
-            <Text style={{ color: "#FFFFFF", fontSize: 11, fontWeight: 700 }}>{studio || "Forma"}</Text>
-            <Text style={{ color: "#B9D3C4", fontSize: 7.5 }}>{coach}</Text>
-          </View>
-        </View>
-        <Text style={{ color: "#B9D3C4", fontSize: 7.5 }}>{t("Generato il {date}", { date: fmt.instant(new Date(), { day: "numeric", month: "long", year: "numeric" }) })}</Text>
-      </View>
-      <Text style={{ color: "#8FD19E", fontSize: 8, fontWeight: 600, letterSpacing: 1, marginTop: 18, textTransform: "uppercase" }}>{kind}</Text>
-      <Text style={{ color: "#FFFFFF", fontSize: 21, fontWeight: 700, marginTop: 3 }}>{title}</Text>
-      <View style={{ flexDirection: "row", gap: 14, marginTop: 6 }}>
-        <Text style={{ color: "#DDEBD9", fontSize: 9 }}>
-          {t("Cliente")}: <Text style={{ color: "#FFFFFF", fontWeight: 600 }}>{client ?? t("Senza cliente")}</Text>
-        </Text>
-        <Text style={{ color: "#DDEBD9", fontSize: 9 }}>
-          {t("Stato")}: <Text style={{ color: "#FFFFFF", fontWeight: 600 }}>{status}</Text>
-        </Text>
-      </View>
+    <View style={{ width: size, height: size, borderRadius: size * 0.28, backgroundColor: C.brand, alignItems: "center", justifyContent: "center" }}>
+      <Text style={{ color: "#FFFFFF", fontSize: size * 0.56, fontWeight: 700, marginTop: -1 }}>t.</Text>
     </View>
   );
 }
 
-export function DocFooter({ footer, i18n }: { footer: string | null; i18n: I18n }) {
-  const { t } = i18n;
+export function Wordmark({ size = 15 }: { size?: number }) {
+  return (
+    <Text style={{ fontSize: size, fontWeight: 700, color: C.text }}>
+      tonia<Text style={{ color: C.brand }}>.</Text>
+    </Text>
+  );
+}
+
+/** "4 dicembre 2026" */
+export const longDate = (d = new Date()) => d.toLocaleDateString("it-IT", { day: "numeric", month: "long", year: "numeric", timeZone: "Europe/Rome" });
+
+export function DocHeader({ kind, title, client }: { kind: string; title: string; client: string | null }) {
+  return (
+    <View style={{ marginBottom: 16 }}>
+      <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingBottom: 12, borderBottomWidth: 0.8, borderBottomColor: C.border }}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+          <BrandMark />
+          <View>
+            <Wordmark />
+            <Text style={{ fontSize: 7.5, color: C.muted, marginTop: 1 }}>Personal Trainer Studio</Text>
+          </View>
+        </View>
+        <Text style={{ fontSize: 8.5, color: C.muted }}>{longDate()}</Text>
+      </View>
+      <Text style={{ color: C.primary, fontSize: 8, fontWeight: 600, letterSpacing: 1, marginTop: 14, textTransform: "uppercase" }}>{kind}</Text>
+      <Text style={{ color: C.text, fontSize: 20, fontWeight: 700, marginTop: 3 }}>{title}</Text>
+      {client && (
+        <Text style={{ color: C.muted, fontSize: 10, marginTop: 4 }}>
+          Cliente: <Text style={{ color: C.text, fontWeight: 600 }}>{client}</Text>
+        </Text>
+      )}
+    </View>
+  );
+}
+
+export function DocFooter({ footer }: { footer: string | null }) {
   return (
     <View fixed style={{ position: "absolute", bottom: 20, left: 34, right: 34, flexDirection: "row", justifyContent: "space-between", alignItems: "flex-end", borderTopWidth: 0.6, borderTopColor: C.border, paddingTop: 6 }}>
-      <Text style={{ fontSize: 7.5, color: C.muted, maxWidth: 420 }}>{footer || "Forma · Coach Studio"}</Text>
-      <Text style={{ fontSize: 7.5, color: C.muted }} render={({ pageNumber, totalPages }) => t("Pagina {page} di {total}", { page: pageNumber, total: totalPages })} />
+      <Text style={{ fontSize: 7.5, color: C.muted, maxWidth: 420 }}>{footer?.trim() || BRAND_FOOTER}</Text>
+      <Text style={{ fontSize: 7.5, color: C.muted }} render={({ pageNumber, totalPages }) => `Pagina ${pageNumber} di ${totalPages}`} />
     </View>
   );
 }
@@ -149,7 +157,7 @@ export function loadImage(url: string | null | undefined): Promise<PdfImage | nu
 
 /* -------------------------------- response ------------------------------- */
 export function pdfResponse(buffer: Buffer | Uint8Array, filename: string) {
-  const ascii = filename.normalize("NFKD").replace(/[^\x20-\x7e]/g, "").replace(/["\\]/g, "") || "forma.pdf";
+  const ascii = filename.normalize("NFKD").replace(/[^\x20-\x7e]/g, "").replace(/["\\]/g, "") || "tonia.pdf";
   return new Response(new Uint8Array(buffer), {
     headers: {
       "Content-Type": "application/pdf",
@@ -174,7 +182,7 @@ export function pdfFilename(...parts: (string | null | undefined)[]) {
 
 export function imageResponse(buffer: Buffer, format: "png" | "jpg", parts: (string | null | undefined)[]) {
   const filename = pdfFilename(...parts).replace(/\.pdf$/, `.${format}`);
-  const ascii = filename.normalize("NFKD").replace(/[^\x20-\x7e]/g, "").replace(/["\\]/g, "") || `forma.${format}`;
+  const ascii = filename.normalize("NFKD").replace(/[^\x20-\x7e]/g, "").replace(/["\\]/g, "") || `tonia.${format}`;
   return new Response(new Uint8Array(buffer), {
     headers: {
       "Content-Type": format === "jpg" ? "image/jpeg" : "image/png",

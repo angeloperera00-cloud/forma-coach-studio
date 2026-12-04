@@ -16,7 +16,7 @@ import { msg } from "@/lib/i18n/core";
 const GROUPS: { key: SearchItem["group"]; label: string }[] = [
   { key: "clients", label: msg("Clienti") },
   { key: "workouts", label: msg("Schede di allenamento") },
-  { key: "nutrition", label: msg("Piani alimentari") },
+  { key: "nutrition", label: msg("Schede alimentari") },
   { key: "exercises", label: msg("Esercizi") },
   { key: "foods", label: msg("Alimenti e ricette") },
 ];
@@ -24,7 +24,7 @@ const GROUPS: { key: SearchItem["group"]; label: string }[] = [
 const QUICK_ACTIONS = [
   { label: msg("Nuovo cliente"), href: "/clients?new=1", icon: UserPlus },
   { label: msg("Nuova scheda di allenamento"), href: "/workouts/new", icon: Dumbbell },
-  { label: msg("Nuovo piano alimentare"), href: "/nutrition/new", icon: Salad },
+  { label: msg("Nuova scheda alimentare"), href: "/nutrition/new", icon: Salad },
 ];
 
 export function GlobalSearch({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {

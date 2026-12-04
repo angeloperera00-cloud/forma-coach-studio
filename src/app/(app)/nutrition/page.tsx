@@ -5,7 +5,7 @@ import { PlansListView } from "@/components/plans/plans-list-view";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getI18n();
-  return { title: t("Piani alimentari") };
+  return { title: t("Schede alimentari") };
 }
 
 export default async function NutritionPage() {

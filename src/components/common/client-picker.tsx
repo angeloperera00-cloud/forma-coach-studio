@@ -36,9 +36,11 @@ interface ClientPickerProps {
   invalid?: boolean;
   id?: string;
   showArchived?: boolean;
+  /** When given, "Nuovo cliente" opens this (quick dialog) instead of leaving the page. */
+  onCreateRequest?: (typedName: string) => void;
 }
 
-export function ClientPicker({ clients, value, onChange, variant = "card", label, placeholder, className, invalid, id, showArchived }: ClientPickerProps) {
+export function ClientPicker({ clients, value, onChange, variant = "card", label, placeholder, className, invalid, id, showArchived, onCreateRequest }: ClientPickerProps) {
   const touch = useTouchDevice();
   const { t } = useI18n();
   const [open, setOpen] = React.useState(false);
@@ -51,7 +53,7 @@ export function ClientPicker({ clients, value, onChange, variant = "card", label
     () =>
       clients
         .filter((c) => showArchived || c.status !== "archived" || c.id === value)
-        .filter((c) => matches(`${c.firstName} ${c.lastName} ${t(GOAL_LABELS[c.goal])}`, query)),
+        .filter((c) => matches(`${c.firstName} ${c.lastName} ${c.lastName} ${c.firstName} ${t(GOAL_LABELS[c.goal])}`, query)),
     [clients, query, showArchived, value, t],
   );
 
@@ -124,7 +126,7 @@ export function ClientPicker({ clients, value, onChange, variant = "card", label
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={onKeyDown}
-            placeholder={t("Cerca per nome o obiettivo…")}
+            placeholder={t("Cerca per nome o cognome…")}
             className="h-11 w-full bg-transparent text-[14px] outline-none placeholder:text-muted-foreground"
             role="combobox"
             aria-expanded
@@ -165,9 +167,23 @@ export function ClientPicker({ clients, value, onChange, variant = "card", label
           })}
         </ul>
         <div className="border-t p-1.5">
-          <Link href="/clients?new=1" className="flex items-center gap-2 rounded-xl px-2.5 py-2 text-[13.5px] font-medium text-primary hover:bg-pale">
-            <UserPlus className="size-4" /> {t("Nuovo cliente")}
-          </Link>
+          {onCreateRequest ? (
+            <button
+              type="button"
+              onClick={() => {
+                setOpen(false);
+                onCreateRequest(query);
+                setQuery("");
+              }}
+              className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-[13.5px] font-medium text-primary hover:bg-pale"
+            >
+              <UserPlus className="size-4" /> {query.trim() ? `Nuovo cliente “${query.trim()}”` : t("Nuovo cliente")}
+            </button>
+          ) : (
+            <Link href="/clients?new=1" className="flex items-center gap-2 rounded-xl px-2.5 py-2 text-[13.5px] font-medium text-primary hover:bg-pale">
+              <UserPlus className="size-4" /> {t("Nuovo cliente")}
+            </Link>
+          )}
         </div>
       </PopoverContent>
     </Popover>

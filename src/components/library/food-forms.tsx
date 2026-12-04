@@ -11,7 +11,7 @@ import { computeRecipe, kcalFromMacros } from "@/lib/domain/nutrition";
 import { saveFoodAction, saveRecipeAction } from "@/lib/actions/library";
 import { FOOD_ICONS } from "@/lib/data/seed/library";
 import { Sheet, SheetBody, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle, Popover, PopoverContent, PopoverTrigger } from "@/components/ui/overlays";
-import { Field, Input } from "@/components/ui/input";
+import { Field, Input, Textarea } from "@/components/ui/input";
 import { Select } from "@/components/ui/menus";
 import { Segmented } from "@/components/ui/misc";
 import { Button } from "@/components/ui/button";
@@ -21,8 +21,10 @@ import { cn, matches, parseDecimal } from "@/lib/utils";
 import { useI18n } from "@/lib/i18n/client";
 import { msg } from "@/lib/i18n/core";
 
+const toInput = (n: number | null | undefined) => (n === null || n === undefined ? "" : String(n).replace(".", ","));
+
 /* ------------------------------- Image picker ------------------------------ */
-function FoodImagePicker({ value, onChange }: { value: string | null; onChange: (url: string | null) => void }) {
+export function FoodImagePicker({ value, onChange }: { value: string | null; onChange: (url: string | null) => void }) {
   const { t } = useI18n();
   const [open, setOpen] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
@@ -106,11 +108,12 @@ export function FoodFormSheet({ open, food, onOpenChange }: { open: boolean; foo
       unit: (food?.unit ?? "g") as FoodUnit,
       servingSize: food ? String(food.servingSize).replace(".", ",") : "100",
       servingLabel: food?.servingLabel ?? "",
-      kcal: food ? String(food.per100.kcal).replace(".", ",") : "",
-      protein: food ? String(food.per100.protein).replace(".", ",") : "",
-      carbs: food ? String(food.per100.carbs).replace(".", ",") : "",
-      fat: food ? String(food.per100.fat).replace(".", ",") : "",
+      kcal: toInput(food?.per100.kcal),
+      protein: toInput(food?.per100.protein),
+      carbs: toInput(food?.per100.carbs),
+      fat: toInput(food?.per100.fat),
       sourceRef: food?.sourceRef ?? "",
+      notes: food?.notes ?? "",
     }),
     [food],
   );
@@ -141,8 +144,10 @@ export function FoodFormSheet({ open, food, onOpenChange }: { open: boolean; foo
       unit: v.unit,
       servingSize: n(v.servingSize),
       servingLabel: v.servingLabel || null,
-      per100: { kcal: n(v.kcal), protein: n(v.protein) ?? 0, carbs: n(v.carbs) ?? 0, fat: n(v.fat) ?? 0 },
+      // Unknown values stay empty (null): they are never replaced with 0 or estimated.
+      per100: { kcal: n(v.kcal), protein: n(v.protein), carbs: n(v.carbs), fat: n(v.fat) },
       sourceRef: v.sourceRef || null,
+      notes: v.notes.trim() || null,
     };
     const parsed = foodInput.safeParse(payload);
     if (!parsed.success) {
@@ -189,7 +194,10 @@ export function FoodFormSheet({ open, food, onOpenChange }: { open: boolean; foo
               </Field>
             </div>
             <div className="rounded-2xl border p-4">
-              <div className="mb-3 text-[13.5px] font-semibold">{t("Valori per 100")}{" "}{v.unit}</div>
+              <div className="text-[13.5px] font-semibold">
+                {t("Valori per 100")} {v.unit} <span className="font-normal text-muted-foreground">(facoltativi)</span>
+              </div>
+              <p className="mb-3 text-[12px] text-muted-foreground">Inserisci solo i valori che conosci: quelli vuoti restano “non disponibili” e non vengono stimati.</p>
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                 {(
                   [
@@ -214,6 +222,9 @@ export function FoodFormSheet({ open, food, onOpenChange }: { open: boolean; foo
             </div>
             <Field label={t("Fonte dei dati")} htmlFor="f-source" optional hint={t("Es. etichetta del prodotto, CREA, USDA FoodData Central #171287")}>
               <Input id="f-source" value={v.sourceRef} maxLength={120} onChange={(e) => setV({ ...v, sourceRef: e.target.value })} />
+            </Field>
+            <Field label="Note" htmlFor="f-notes" optional>
+              <Textarea id="f-notes" rows={2} value={v.notes} maxLength={600} onChange={(e) => setV({ ...v, notes: e.target.value })} />
             </Field>
           </SheetBody>
           <SheetFooter>

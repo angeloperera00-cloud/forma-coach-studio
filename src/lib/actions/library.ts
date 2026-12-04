@@ -2,6 +2,7 @@
 
 import { getRepository, NotFoundError } from "@/lib/data";
 import type { FoodRecord } from "@/lib/data/repository";
+import { z } from "zod";
 import { exerciseInput, foodInput, idSchema, recipeInput } from "@/lib/domain/schemas";
 import { computeRecipe } from "@/lib/domain/nutrition";
 import type { Exercise, Food } from "@/lib/domain/types";
@@ -55,6 +56,8 @@ export async function saveFoodAction(id: unknown, raw: unknown): Promise<ActionR
       // Editing the values of a starter food makes them the coach's own data.
       source: input.sourceRef ? "external" : "custom",
       sourceRef: input.sourceRef,
+      notes: input.notes,
+      preparation: existing?.preparation ?? null,
       isCustom: existing ? existing.isCustom : true,
     };
     const food = existing ? await repo.updateFood(existing.id, record) : await repo.createFood(record);
@@ -90,11 +93,27 @@ export async function saveRecipeAction(id: unknown, raw: unknown): Promise<Actio
       ingredients: input.ingredients,
       source: "custom",
       sourceRef: null,
+      notes: input.notes,
+      preparation: input.preparation,
       isCustom: existing ? existing.isCustom : true,
     };
     const food = existing ? await repo.updateFood(existing.id, record) : await repo.createFood(record);
     refreshAll();
     return food;
+  });
+}
+
+/** Favourite exercises (shown first in the editor). */
+export async function toggleFavoriteExerciseAction(id: unknown, favorite: unknown): Promise<ActionResult<string[]>> {
+  return handle(async () => {
+    const exerciseId = idSchema.parse(id);
+    const on = z.boolean().parse(favorite);
+    const repo = getRepository();
+    const coach = await repo.getCoach();
+    const current = coach.preferences.favoriteExerciseIds.filter((x) => x !== exerciseId);
+    const next = on ? [exerciseId, ...current].slice(0, 500) : current;
+    const saved = await repo.updatePreferences({ favoriteExerciseIds: next });
+    return saved.preferences.favoriteExerciseIds;
   });
 }
 

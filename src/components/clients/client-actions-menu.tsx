@@ -40,7 +40,7 @@ export function ClientActionsMenu({
   const remove = async () => {
     const ok = await confirm({
       title: t("Eliminare {name}?", { name }),
-      description: t("Verranno eliminati definitivamente anche schede, piani alimentari, progressi, note e appuntamenti di questo cliente. L'operazione non può essere annullata."),
+      description: t("Verranno eliminati definitivamente anche schede di allenamento e alimentari, progressi, note e appuntamenti di questo cliente. L'operazione non può essere annullata."),
       confirmLabel: t("Elimina cliente"),
       destructive: true,
     });
@@ -80,7 +80,7 @@ export function ClientActionsMenu({
         </DropdownMenuItem>
         <DropdownMenuItem asChild>
           <Link href={`/nutrition/new?client=${client.id}`}>
-            <Salad /> {t("Nuovo piano alimentare")}
+            <Salad /> {t("Nuova scheda alimentare")}
           </Link>
         </DropdownMenuItem>
         <DropdownMenuSeparator />

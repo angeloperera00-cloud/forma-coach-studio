@@ -15,8 +15,7 @@ import {
 import type { Locale } from "@/lib/i18n/core";
 import { useI18n } from "@/lib/i18n/client";
 import { cn } from "@/lib/utils";
-import { BrandMark } from "@/components/shell/brand";
-import { LanguageSwitcher } from "@/components/common/language-switcher";
+import { Brand } from "@/components/shell/brand";
 import { Field, Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { AppleLogo, FacebookLogo, GoogleLogo } from "./provider-logos";
@@ -36,7 +35,7 @@ interface Props {
 
 const isPhoneLike = (v: string) => /^\+?[\d\s\-().]{8,}$/.test(v.trim()) && !/[a-z@]/i.test(v);
 
-export function SignIn({ locale, next, mode, providers, demo, preview, initialError }: Props) {
+export function SignIn({ next, mode, providers, demo, preview, initialError }: Props) {
   const { t } = useI18n();
   const [view, setView] = React.useState<View>("choose");
   const [busy, setBusy] = React.useState<string | null>(null);
@@ -80,18 +79,10 @@ export function SignIn({ locale, next, mode, providers, demo, preview, initialEr
 
   return (
     <div className="relative flex min-h-dvh flex-col overflow-hidden bg-background">
-      {/* soft brand backdrop */}
-      <div aria-hidden className="pointer-events-none absolute inset-0 bg-[radial-gradient(60rem_30rem_at_50%_-10%,rgb(22_131_75/0.12),transparent_70%),radial-gradient(40rem_24rem_at_100%_100%,rgb(221_235_217/0.7),transparent_70%)]" />
-
       <header className="relative flex items-center justify-between px-5 py-5 sm:px-10">
-        <Link href="/" className="flex items-center gap-2.5" aria-label="Forma">
-          <BrandMark size={36} />
-          <span className="leading-tight">
-            <span className="block text-[16px] font-semibold text-forest">Forma</span>
-            <span className="block text-[12px] text-muted-foreground">Coach Studio</span>
-          </span>
+        <Link href="/" className="flex items-center" aria-label="tonia. – Personal Trainer Studio">
+          <Brand />
         </Link>
-        <LanguageSwitcher locale={locale} />
       </header>
 
       <main className="relative flex flex-1 items-start justify-center px-4 pt-4 pb-10 sm:items-center sm:pt-0">
@@ -101,7 +92,7 @@ export function SignIn({ locale, next, mode, providers, demo, preview, initialEr
               {t("Anteprima: il login è disattivato (REQUIRE_LOGIN non attivo).")}
             </p>
           )}
-          <section className="rounded-[28px] border bg-card/95 px-4 py-8 shadow-[0_24px_60px_-28px_rgb(18_62_48/0.35)] backdrop-blur sm:px-9 sm:py-10">
+          <section className="rounded-[28px] border bg-card px-4 py-8 shadow-card sm:px-9 sm:py-10">
             <AnimatePresence mode="wait" initial={false}>
               <motion.div key={view} initial={{ opacity: 0, x: view === "choose" ? -12 : 12 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.18 }}>
                 {view !== "choose" && (
@@ -120,7 +111,7 @@ export function SignIn({ locale, next, mode, providers, demo, preview, initialEr
                 <p className="mx-auto mt-2 max-w-[320px] text-center text-[14.5px] leading-relaxed text-muted-foreground">
                   {view === "forgot"
                     ? t("Inserisci l'email del tuo account: ti invieremo un link per reimpostare la password.")
-                    : t("Coach e clienti: accedi per gestire o consultare schede e piani alimentari.")}
+                    : t("Accedi per preparare o consultare le schede di allenamento e alimentari.")}
                 </p>
 
                 <Messages error={error} notice={notice} />
@@ -136,7 +127,7 @@ export function SignIn({ locale, next, mode, providers, demo, preview, initialEr
                           aria-describedby={!b.available ? `${b.key}-off` : undefined}
                           className={cn(
                             "group relative flex min-h-[54px] w-full items-center justify-center rounded-full border border-border-strong bg-card py-2 pr-6 pl-12 text-center text-[14.5px] leading-snug font-semibold text-foreground sm:px-12 sm:text-[15px]",
-                            "transition-[transform,border-color,background-color,box-shadow] duration-200 hover:-translate-y-px hover:border-primary/60 hover:bg-pale/60 hover:shadow-[0_8px_20px_-12px_rgb(18_62_48/0.45)]",
+                            "transition-[transform,border-color,background-color,box-shadow] duration-200 hover:-translate-y-px hover:border-primary/60 hover:bg-pale/60 hover:shadow-[0_8px_20px_-12px_rgb(20_20_30/0.45)]",
                             "outline-none focus-visible:ring-[3px] focus-visible:ring-ring/30 active:translate-y-0 disabled:pointer-events-none disabled:opacity-60",
                           )}
                         >
@@ -174,7 +165,7 @@ export function SignIn({ locale, next, mode, providers, demo, preview, initialEr
       </main>
 
       <footer className="relative pb-6 text-center text-[12px] text-muted-foreground">
-        © {new Date().getFullYear()} Forma · Coach Studio · {t("I clienti accedono su invito del proprio coach.")}
+        © {new Date().getFullYear()} Tonia – Personal Trainer · I clienti accedono solo su invito.
       </footer>
     </div>
   );

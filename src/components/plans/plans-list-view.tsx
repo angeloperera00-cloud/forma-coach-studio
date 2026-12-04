@@ -29,6 +29,8 @@ export function PlansListView(props: Props) {
   const { t } = useI18n();
   const { kind, clients } = props;
   const fem = kind === "workout";
+  const title = fem ? "Schede di allenamento" : "Schede alimentari";
+  const newLabel = fem ? "Nuova scheda" : "Nuova scheda alimentare";
   const [status, setStatus] = React.useState<Filter>("active");
   const [clientId, setClientId] = React.useState<string>("all");
   const [query, setQuery] = React.useState("");
@@ -56,12 +58,12 @@ export function PlansListView(props: Props) {
   return (
     <>
       <Topbar
-        title={fem ? t("Schede di allenamento") : t("Piani alimentari")}
-        breadcrumbs={[{ label: fem ? t("Schede di allenamento") : t("Piani alimentari") }]}
+        title={title}
+        breadcrumbs={[{ label: title }]}
         actions={
           <Button asChild>
             <Link href={newHref}>
-              <Plus /> <span className="max-sm:hidden">{fem ? t("Nuova scheda") : t("Nuovo piano")}</span>
+              <Plus /> <span className="max-sm:sr-only">{newLabel}</span>
             </Link>
           </Button>
         }
@@ -74,14 +76,14 @@ export function PlansListView(props: Props) {
             onValueChange={setStatus}
             options={(["active", "published", "draft", "archived"] as const).map((s) => ({
               value: s,
-              label: s === "active" ? (fem ? t("Tutte") : t("Tutti")) : s === "published" ? (fem ? t("Pubblicate") : t("Pubblicati")) : s === "draft" ? t("Bozze") : fem ? t("Archiviate") : t("Archiviati"),
+              label: s === "active" ? "Tutte" : s === "published" ? "Pubblicate" : s === "draft" ? "Bozze" : "Archiviate",
               badge: <span className="text-[11.5px] font-semibold text-muted-foreground/80 tabular">{counts[s]}</span>,
             }))}
           />
           <div className="flex flex-col gap-2 sm:flex-row">
             <div className="relative sm:w-64">
               <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-              <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={fem ? t("Cerca schede…") : t("Cerca piani…")} className="pl-9" aria-label={t("Cerca")} />
+              <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Cerca per nome o cliente…" className="pl-9" aria-label="Cerca schede per nome o cliente" />
             </div>
             <Select
               aria-label={t("Filtra per cliente")}
@@ -97,13 +99,13 @@ export function PlansListView(props: Props) {
           <Panel className="mt-4">
             <EmptyState
               emoji={fem ? "person-lifting-weights" : "fork-and-knife-with-plate"}
-              title={plans.length === 0 ? (fem ? t("Nessuna scheda ancora") : t("Nessun piano ancora")) : t("Nessun risultato con questi filtri")}
-              description={plans.length === 0 ? (fem ? t("Crea la prima scheda di allenamento per un cliente.") : t("Crea il primo piano alimentare settimanale.")) : t("Modifica i filtri o la ricerca.")}
+              title={plans.length === 0 ? (fem ? "Nessuna scheda ancora" : "Nessuna scheda alimentare ancora") : "Nessun risultato con questi filtri"}
+              description={plans.length === 0 ? (fem ? "Crea la prima scheda di allenamento per un cliente." : "Crea la prima scheda alimentare per un cliente.") : "Modifica i filtri o la ricerca."}
               action={
                 plans.length === 0 ? (
                   <Button asChild>
                     <Link href={newHref}>
-                      <Plus /> {fem ? t("Nuova scheda") : t("Nuovo piano")}
+                      <Plus /> {newLabel}
                     </Link>
                   </Button>
                 ) : (
@@ -123,7 +125,7 @@ export function PlansListView(props: Props) {
             />
           </Panel>
         ) : (
-          <div className="mt-4 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+          <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
             {visible.map((p) => {
               const c = p.clientId ? byId.get(p.clientId) : undefined;
               const info = c ? { name: c.name, avatarUrl: c.avatarUrl } : null;

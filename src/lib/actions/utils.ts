@@ -42,6 +42,15 @@ export function refreshAll() {
   revalidatePath("/", "layout");
 }
 
+/**
+ * After an editor autosave: refresh the lists that show the sheet, but not the editor page itself
+ * (re-rendering it while the coach types is useless work).
+ */
+export function refreshLists() {
+  for (const path of ["/", "/workouts", "/nutrition", "/clients"]) revalidatePath(path);
+  revalidatePath("/clients/[id]", "page");
+}
+
 /** Coach-initiated events are recorded as already read (they are an activity log, not alerts). */
 export async function logActivity(input: ActivityInput) {
   try {

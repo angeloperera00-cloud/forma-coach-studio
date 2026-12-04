@@ -5,7 +5,7 @@ import { LegalPage, type LegalText } from "@/components/auth/legal-page";
 const IT: LegalText = {
   title: "Informativa sulla privacy",
   updated: "Ultimo aggiornamento: novembre 2026",
-  intro: "Forma è uno strumento riservato ai coach per gestire clienti, schede di allenamento e piani alimentari. Questa informativa spiega quali dati trattiamo e perché.",
+  intro: "Tonia è uno strumento riservato ai coach per gestire clienti, schede di allenamento e schede alimentari. Questa informativa spiega quali dati trattiamo e perché.",
   sections: [
     {
       heading: "Dati dei coach",
@@ -38,7 +38,7 @@ const IT: LegalText = {
 const EN: LegalText = {
   title: "Privacy Policy",
   updated: "Last updated: November 2026",
-  intro: "Forma is a coach-only tool to manage clients, workout plans and meal plans. This policy explains which data we process and why.",
+  intro: "Tonia is a coach-only tool to manage clients, workout plans and meal plans. This policy explains which data we process and why.",
   sections: [
     {
       heading: "Coach data",

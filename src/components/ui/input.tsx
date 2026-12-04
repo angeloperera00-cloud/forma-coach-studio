@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils";
 import { useI18n } from "@/lib/i18n/client";
 
 export const fieldBase =
-  "w-full min-w-0 rounded-xl border border-input bg-card text-[14px] text-foreground shadow-[0_1px_1px_rgb(18_62_48/0.03)] transition-[border-color,box-shadow] duration-150 outline-none placeholder:text-muted-foreground/80 focus-visible:border-primary/60 focus-visible:ring-[3px] focus-visible:ring-ring/15 disabled:cursor-not-allowed disabled:opacity-60 aria-invalid:border-destructive/70 aria-invalid:ring-destructive/15";
+  "w-full min-w-0 rounded-xl border border-input bg-card text-[14px] text-foreground shadow-[0_1px_1px_rgb(20_20_30/0.03)] transition-[border-color,box-shadow] duration-150 outline-none placeholder:text-muted-foreground/80 focus-visible:border-primary/60 focus-visible:ring-[3px] focus-visible:ring-ring/15 disabled:cursor-not-allowed disabled:opacity-60 aria-invalid:border-destructive/70 aria-invalid:ring-destructive/15";
 
 export function Input({ className, type = "text", ...props }: React.ComponentProps<"input">) {
   return <input type={type} data-slot="input" className={cn(fieldBase, "h-10 px-3", className)} {...props} />;
@@ -52,5 +52,20 @@ export function Field({ label, htmlFor, error, hint, className, children, option
         <p className="text-[12.5px] text-muted-foreground">{hint}</p>
       ) : null}
     </div>
+  );
+}
+
+/** Native checkbox with a label (large tap target, keyboard and screen-reader friendly). */
+export function CheckboxField({ checked, onChange, label, hint, className, id }: { checked: boolean; onChange: (checked: boolean) => void; label: React.ReactNode; hint?: React.ReactNode; className?: string; id?: string }) {
+  const auto = React.useId();
+  const cid = id ?? auto;
+  return (
+    <label htmlFor={cid} className={cn("flex cursor-pointer items-start gap-3 rounded-xl py-1.5", className)}>
+      <input id={cid} type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} className="mt-0.5 size-5 shrink-0 cursor-pointer accent-[var(--primary)]" />
+      <span className="leading-tight">
+        <span className="block text-[14px] font-medium text-foreground">{label}</span>
+        {hint && <span className="mt-0.5 block text-[12.5px] text-muted-foreground">{hint}</span>}
+      </span>
+    </label>
   );
 }

@@ -71,7 +71,9 @@ export default async function ProgressPage({ searchParams }: PageProps<"/progres
     <>
       <Topbar
         title={t("Progressi clienti")}
-        breadcrumbs={[{ label: t("Monitoraggio") }]}
+        breadcrumbs={[{ label: t("Altro"), href: "/altro" }, { label: t("Progressi clienti") }]}
+        backHref="/altro"
+        backLabel={t("Torna ad Altro")}
         actions={
           selected && (
             <Button asChild variant="secondary" className="max-sm:hidden">

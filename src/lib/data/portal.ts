@@ -55,7 +55,7 @@ export async function loadPortal(repo: Repository, clientId: string): Promise<Po
   ]);
   const plans = workouts.filter((p): p is WorkoutPlan => Boolean(p && p.clientId === clientId && p.status === "published")).sort(byNewest);
   const used = new Set(plans.flatMap((p) => p.days.flatMap((d) => d.exercises.map((e) => e.exerciseId))));
-  const exercises = used.size ? (await repo.listExercises()).filter((e) => used.has(e.id)) : [];
+  const exercises = used.size ? (await repo.listExercises({ includeHidden: true })).filter((e) => used.has(e.id)) : [];
   return {
     client: { id: client.id, firstName: client.firstName, lastName: client.lastName },
     coach: { fullName: coach.fullName, studioName: coach.studioName, avatarUrl: coach.avatarUrl, email: coach.email, phone: coach.phone },

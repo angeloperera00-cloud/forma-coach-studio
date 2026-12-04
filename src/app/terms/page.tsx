@@ -5,7 +5,7 @@ import { LegalPage, type LegalText } from "@/components/auth/legal-page";
 const IT: LegalText = {
   title: "Termini di servizio",
   updated: "Ultimo aggiornamento: novembre 2026",
-  intro: "Usando Forma accetti questi termini. Forma è destinato ai coach autorizzati dal titolare dello studio.",
+  intro: "Usando Tonia accetti questi termini. Tonia è destinato ai coach autorizzati dal titolare dello studio.",
   sections: [
     {
       heading: "Accesso",
@@ -17,7 +17,7 @@ const IT: LegalText = {
     {
       heading: "Contenuti",
       body: [
-        "Schede di allenamento e piani alimentari sono preparati dal coach. I valori nutrizionali della libreria iniziale sono indicativi e vanno verificati.",
+        "Le schede di allenamento e alimentari sono preparate dal coach. I valori nutrizionali della libreria iniziale sono indicativi e vanno verificati.",
       ],
     },
     {
@@ -32,7 +32,7 @@ const IT: LegalText = {
 const EN: LegalText = {
   title: "Terms of Service",
   updated: "Last updated: November 2026",
-  intro: "By using Forma you accept these terms. Forma is intended for coaches authorized by the studio owner.",
+  intro: "By using Tonia you accept these terms. Tonia is intended for coaches authorized by the studio owner.",
   sections: [
     {
       heading: "Access",

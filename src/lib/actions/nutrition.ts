@@ -6,7 +6,7 @@ import { idSchema, nutritionPlanInput } from "@/lib/domain/schemas";
 import { PLAN_STATUSES } from "@/lib/domain/constants";
 import type { NutritionPlan } from "@/lib/domain/types";
 import { uuid } from "@/lib/id";
-import { handle, logActivity, refreshAll, touch, type ActionResult } from "./utils";
+import { handle, logActivity, refreshAll, refreshLists, touch, type ActionResult } from "./utils";
 import { msg } from "@/lib/i18n/core";
 
 export async function saveNutritionPlanAction(raw: unknown): Promise<ActionResult<NutritionPlan>> {
@@ -25,12 +25,12 @@ export async function saveNutritionPlanAction(raw: unknown): Promise<ActionResul
     const who = client ? ` · ${client.firstName} ${client.lastName}` : "";
 
     if (input.status === "published" && previous?.status !== "published") {
-      await logActivity({ type: "nutrition_published", clientId: input.clientId, title: msg("Piano alimentare pubblicato"), description: "{plan}{who}", params: { plan: plan.name, who }, href: `/nutrition/${plan.id}` });
+      await logActivity({ type: "nutrition_published", clientId: input.clientId, title: msg("Scheda alimentare pubblicata"), description: "{plan}{who}", params: { plan: plan.name, who }, href: `/nutrition/${plan.id}` });
     } else if (!previous) {
-      await logActivity({ type: "nutrition_created", clientId: input.clientId, title: msg("Nuovo piano alimentare"), description: "{plan}{who} (bozza)", params: { plan: plan.name, who }, href: `/nutrition/${plan.id}` });
+      await logActivity({ type: "nutrition_created", clientId: input.clientId, title: msg("Nuova scheda alimentare"), description: "{plan}{who} (bozza)", params: { plan: plan.name, who }, href: `/nutrition/${plan.id}` });
     }
     await touch(input.clientId);
-    refreshAll();
+    refreshLists();
     return plan;
   });
 }
@@ -45,7 +45,7 @@ export async function setNutritionStatusAction(id: unknown, status: unknown): Pr
     if (next === "published") nutritionPlanInput.parse({ ...plan, status: "published" });
     await repo.setNutritionPlanStatus(planId, next);
     if (next === "published" && plan.status !== "published") {
-      await logActivity({ type: "nutrition_published", clientId: plan.clientId, title: msg("Piano alimentare pubblicato"), description: "{plan}", params: { plan: plan.name }, href: `/nutrition/${plan.id}` });
+      await logActivity({ type: "nutrition_published", clientId: plan.clientId, title: msg("Scheda alimentare pubblicata"), description: "{plan}", params: { plan: plan.name }, href: `/nutrition/${plan.id}` });
     }
     refreshAll();
     return null;

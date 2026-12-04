@@ -37,16 +37,17 @@ export const MUSCLE_GROUPS = [
   "adductors",
   "full_body",
   "cardio",
+  "mobility",
 ] as const;
 export type MuscleGroup = (typeof MUSCLE_GROUPS)[number];
 export const MUSCLE_LABELS: Record<MuscleGroup, string> = {
   chest: "Petto",
-  back: "Dorsali",
+  back: "Schiena",
   shoulders: "Spalle",
   biceps: "Bicipiti",
   triceps: "Tricipiti",
   forearms: "Avambracci",
-  core: "Core",
+  core: "Addominali",
   glutes: "Glutei",
   quadriceps: "Quadricipiti",
   hamstrings: "Femorali",
@@ -54,7 +55,51 @@ export const MUSCLE_LABELS: Record<MuscleGroup, string> = {
   adductors: "Adduttori",
   full_body: "Total body",
   cardio: "Cardio",
+  mobility: "Mobilità",
 };
+
+/**
+ * Simple groups used to browse the exercise library (what a trainer looks for),
+ * mapped onto the stored muscle groups / equipment.
+ */
+export const EXERCISE_CATEGORIES = [
+  { key: "chest", label: "Petto", muscles: ["chest"] },
+  { key: "back", label: "Schiena", muscles: ["back"] },
+  { key: "shoulders", label: "Spalle", muscles: ["shoulders"] },
+  { key: "biceps", label: "Bicipiti", muscles: ["biceps", "forearms"] },
+  { key: "triceps", label: "Tricipiti", muscles: ["triceps"] },
+  { key: "legs", label: "Gambe", muscles: ["quadriceps", "hamstrings", "calves", "adductors"] },
+  { key: "glutes", label: "Glutei", muscles: ["glutes"] },
+  { key: "abs", label: "Addominali", muscles: ["core"] },
+  { key: "cardio", label: "Cardio", muscles: ["cardio", "full_body"] },
+  { key: "mobility", label: "Mobilità", muscles: ["mobility"] },
+  { key: "bodyweight", label: "Corpo libero", equipment: "bodyweight" },
+] as const satisfies readonly { key: string; label: string; muscles?: readonly MuscleGroup[]; equipment?: Equipment }[];
+export type ExerciseCategory = (typeof EXERCISE_CATEGORIES)[number]["key"];
+
+export function exerciseInCategory(e: { primaryMuscles: readonly MuscleGroup[]; equipment: Equipment }, key: ExerciseCategory): boolean {
+  const cat = EXERCISE_CATEGORIES.find((c) => c.key === key);
+  if (!cat) return false;
+  if ("equipment" in cat) return e.equipment === cat.equipment;
+  return e.primaryMuscles.some((m) => (cat.muscles as readonly MuscleGroup[]).includes(m));
+}
+
+/** Main muscle group shown for a custom exercise form (single choice, simple). */
+export const SIMPLE_MUSCLE_CHOICES: { value: MuscleGroup; label: string }[] = [
+  { value: "chest", label: "Petto" },
+  { value: "back", label: "Schiena" },
+  { value: "shoulders", label: "Spalle" },
+  { value: "biceps", label: "Bicipiti" },
+  { value: "triceps", label: "Tricipiti" },
+  { value: "quadriceps", label: "Gambe (quadricipiti)" },
+  { value: "hamstrings", label: "Gambe (femorali)" },
+  { value: "calves", label: "Polpacci" },
+  { value: "glutes", label: "Glutei" },
+  { value: "core", label: "Addominali" },
+  { value: "cardio", label: "Cardio" },
+  { value: "mobility", label: "Mobilità" },
+  { value: "full_body", label: "Total body" },
+];
 
 export const EQUIPMENT = ["barbell", "dumbbell", "kettlebell", "machine", "cable", "bodyweight", "bands", "other"] as const;
 export type Equipment = (typeof EQUIPMENT)[number];
@@ -80,8 +125,9 @@ export const DIFFICULTY_LABELS: Record<Difficulty, string> = {
 export const PLAN_STATUSES = ["draft", "published", "archived"] as const;
 export type PlanStatus = (typeof PLAN_STATUSES)[number];
 /** "Scheda" is feminine, "piano" masculine. */
-export const WORKOUT_STATUS_LABELS: Record<PlanStatus, string> = { draft: "Bozza", published: "Pubblicata", archived: "Archiviata" };
-export const NUTRITION_STATUS_LABELS: Record<PlanStatus, string> = { draft: "Bozza", published: "Pubblicato", archived: "Archiviato" };
+/** Both sheets are feminine in Italian ("scheda di allenamento", "scheda alimentare"). */
+export const WORKOUT_STATUS_LABELS: Record<PlanStatus, string> = { draft: "Bozza", published: "Attiva", archived: "Archiviata" };
+export const NUTRITION_STATUS_LABELS: Record<PlanStatus, string> = { draft: "Bozza", published: "Attiva", archived: "Archiviata" };
 
 export const WORKOUT_CATEGORIES = [
   "strength",
@@ -119,15 +165,22 @@ export const WEEKDAY_LABELS = ["Lunedì", "Martedì", "Mercoledì", "Giovedì", 
 export const WEEKDAY_SHORT = ["Lun", "Mar", "Mer", "Gio", "Ven", "Sab", "Dom"] as const;
 
 export const MEAL_SLOTS = ["breakfast", "morning_snack", "lunch", "afternoon_snack", "dinner", "pre_bed"] as const;
-export type MealSlot = (typeof MEAL_SLOTS)[number];
-export const MEAL_SLOT_LABELS: Record<MealSlot, string> = {
+export type BuiltinMealSlot = (typeof MEAL_SLOTS)[number];
+/** Built-in meals, or a coach-created meal ("custom_<id>", e.g. "Pre-allenamento"). */
+export type MealSlot = BuiltinMealSlot | `custom_${string}`;
+export const CUSTOM_SLOT_RE = /^custom_[a-z0-9]{1,16}$/;
+export const MEAL_SLOT_LABELS: Record<BuiltinMealSlot, string> = {
   breakfast: "Colazione",
-  morning_snack: "Spuntino mattina",
+  morning_snack: "Spuntino",
   lunch: "Pranzo",
-  afternoon_snack: "Spuntino pomeriggio",
+  afternoon_snack: "Merenda",
   dinner: "Cena",
-  pre_bed: "Pre-nanna",
+  pre_bed: "Spuntino serale",
 };
+/** Meals offered on a new nutrition sheet. */
+export const DEFAULT_MEAL_SLOTS: BuiltinMealSlot[] = ["breakfast", "morning_snack", "lunch", "afternoon_snack", "dinner"];
+export const isBuiltinSlot = (slot: string): slot is BuiltinMealSlot => (MEAL_SLOTS as readonly string[]).includes(slot);
+export const MAX_DAYS = 7;
 
 export const FOOD_CATEGORIES = [
   "grains",
@@ -177,8 +230,8 @@ export const FOOD_SOURCES = ["demo", "custom", "external"] as const;
 export type FoodSource = (typeof FOOD_SOURCES)[number];
 export const FOOD_SOURCE_LABELS: Record<FoodSource, string> = {
   demo: "Valori indicativi",
-  custom: "Inserito dal coach",
-  external: "Database esterno",
+  custom: "Inseriti da te",
+  external: "Fonte verificata",
 };
 
 export const APPOINTMENT_TYPES = ["training", "check_in", "video_call", "assessment"] as const;

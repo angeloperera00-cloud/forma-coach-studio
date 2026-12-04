@@ -5,7 +5,7 @@ import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { toast } from "sonner";
-import { Database, Download, FileText, KeyRound, Languages, LogOut, RotateCcw, Save, ShieldCheck, SlidersHorizontal, UserRound } from "lucide-react";
+import { Database, Download, FileText, KeyRound, LogOut, RotateCcw, Save, ShieldCheck, SlidersHorizontal, UserRound } from "lucide-react";
 import type { CoachProfile, DataMode } from "@/lib/domain/types";
 import { resetDemoDataAction, updateCoachAction } from "@/lib/actions/account";
 import { changePasswordAction, signOutAction } from "@/lib/actions/auth";
@@ -15,7 +15,6 @@ import { cn, parseDecimal } from "@/lib/utils";
 import { Topbar, PageContainer } from "@/components/shell/topbar";
 import { Panel, PanelHeader } from "@/components/common/basics";
 import { ImageUpload } from "@/components/common/image-upload";
-import { LanguageSwitcher } from "@/components/common/language-switcher";
 import { useConfirm } from "@/components/common/confirm";
 import { Field, Input, Textarea } from "@/components/ui/input";
 import { Select } from "@/components/ui/menus";
@@ -81,13 +80,12 @@ interface Props {
 const SECTIONS = [
   { id: "profilo", label: msg("Profilo coach"), icon: UserRound },
   { id: "preferenze", label: msg("Preferenze schede"), icon: SlidersHorizontal },
-  { id: "lingua", label: msg("Lingua"), icon: Languages },
   { id: "account", label: msg("Account e accesso"), icon: ShieldCheck },
   { id: "dati", label: msg("Dati"), icon: Database },
 ] as const;
 
-export function SettingsView({ coach, locale, account, data, auth }: Props) {
-  const { t, fmt } = useI18n();
+export function SettingsView({ coach, account, data, auth }: Props) {
+  const { t } = useI18n();
   const form = useForm<Values>({ resolver: zodResolver(schema), defaultValues: toValues(coach) });
   const {
     register,
@@ -130,6 +128,9 @@ export function SettingsView({ coach, locale, account, data, auth }: Props) {
     <>
       <Topbar
         title={t("Impostazioni")}
+        breadcrumbs={[{ label: t("Altro"), href: "/altro" }, { label: t("Impostazioni") }]}
+        backHref="/altro"
+        backLabel={t("Torna ad Altro")}
         actions={
           <Button type="submit" form="settings-form" loading={isSubmitting} disabled={!isDirty} className="max-sm:hidden">
             {!isSubmitting && <Save />} {t("Salva modifiche")}
@@ -167,7 +168,7 @@ export function SettingsView({ coach, locale, account, data, auth }: Props) {
                       <Input id="fullName" autoComplete="name" {...register("fullName")} aria-invalid={Boolean(errors.fullName)} />
                     </Field>
                     <Field label={t("Nome dello studio")} htmlFor="studioName" error={errors.studioName?.message} optional>
-                      <Input id="studioName" placeholder={t("Es. Forma Studio")} {...register("studioName")} />
+                      <Input id="studioName" placeholder="Es. Tonia Personal Trainer" {...register("studioName")} />
                     </Field>
                     <Field label={t("Email")} htmlFor="coachEmail" error={errors.email?.message} optional>
                       <Input id="coachEmail" type="email" autoComplete="email" {...register("email")} aria-invalid={Boolean(errors.email)} />
@@ -216,15 +217,6 @@ export function SettingsView({ coach, locale, account, data, auth }: Props) {
                 </div>
               </Panel>
             </form>
-
-            {/* ------------------------------ language ------------------------------ */}
-            <Panel id="lingua" className="scroll-mt-24">
-              <PanelHeader title={t("Lingua")} description={t("L'italiano è la lingua predefinita. La scelta vale per questo browser.")} />
-              <div className="flex flex-wrap items-center justify-between gap-3 px-5 pb-6 md:px-6">
-                <LanguageSwitcher locale={locale} />
-                <p className="text-[12.5px] text-muted-foreground">{t("Date e numeri seguono la lingua scelta: {sample}", { sample: `${fmt.dayKey("2026-03-14", { day: "numeric", month: "long" })} · ${fmt.number(72.5, 1)} kg` })}</p>
-              </div>
-            </Panel>
 
             {/* ------------------------------ account ------------------------------- */}
             <AccountPanel account={account} />

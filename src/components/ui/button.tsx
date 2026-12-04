@@ -9,15 +9,17 @@ export const buttonVariants = cva(
   {
     variants: {
       variant: {
-        default: "bg-primary text-primary-foreground shadow-[0_1px_2px_rgb(18_62_48/0.18)] hover:bg-primary-hover",
+        default: "bg-primary text-primary-foreground shadow-[0_1px_2px_rgb(20_20_30/0.18)] hover:bg-primary-hover",
         forest: "bg-forest text-white hover:bg-forest-2",
-        secondary: "bg-primary text-primary-foreground shadow-[0_1px_2px_rgb(18_62_48/0.18)] hover:bg-primary-hover",
-        outline: "border border-border-strong bg-card text-foreground shadow-[0_1px_2px_rgb(18_62_48/0.04)] hover:bg-muted",
+        secondary: "bg-primary text-primary-foreground shadow-[0_1px_2px_rgb(20_20_30/0.18)] hover:bg-primary-hover",
+        outline: "border border-border-strong bg-card text-foreground shadow-[0_1px_2px_rgb(20_20_30/0.04)] hover:bg-muted",
         ghost: "text-foreground hover:bg-muted",
-        subtle: "bg-muted text-foreground hover:bg-[#e9efea]",
+        subtle: "bg-muted text-foreground hover:bg-[#ececf0]",
         destructive: "bg-destructive text-destructive-foreground hover:bg-[#bb3f39]",
         "destructive-ghost": "text-destructive hover:bg-danger-soft",
         link: "h-auto p-0 text-primary underline-offset-4 hover:underline active:scale-100",
+        /** WhatsApp green with dark text (white on #25D366 fails contrast). */
+        whatsapp: "bg-whatsapp font-semibold text-whatsapp-foreground shadow-[0_1px_2px_rgb(20_20_30/0.14)] hover:bg-whatsapp-hover",
       },
       size: {
         sm: "h-8 rounded-lg px-3 text-[13px]",
@@ -26,6 +28,9 @@ export const buttonVariants = cva(
         icon: "size-10 rounded-xl",
         "icon-sm": "size-8 rounded-lg",
         "icon-xs": "size-7 rounded-lg [&_svg:not([class*='size-'])]:size-3.5",
+        /** Circular "+" buttons */
+        round: "size-11 rounded-full [&_svg:not([class*='size-'])]:size-5",
+        "round-sm": "size-9 rounded-full [&_svg:not([class*='size-'])]:size-[18px]",
       },
     },
     defaultVariants: { variant: "default", size: "default" },

@@ -31,7 +31,17 @@ export interface CoachProfile {
   defaultReps: string;
   defaultRestSeconds: number;
   pdfFooter: string | null;
+  /** Small coach preferences (favourite exercises, WhatsApp message). */
+  preferences: CoachPreferences;
   updatedAt: string;
+}
+
+export interface CoachPreferences {
+  favoriteExerciseIds: string[];
+  /** Message proposed when sharing a workout sheet (editable before every send). */
+  shareMessageWorkout: string | null;
+  /** Message proposed when sharing a nutrition sheet. */
+  shareMessageNutrition: string | null;
 }
 
 export interface Client {
@@ -71,7 +81,11 @@ export interface Exercise {
   difficulty: Difficulty;
   instructions: string[];
   imageUrls: string[];
+  /** Coach notes about the exercise (custom exercises). */
+  notes: string | null;
   isCustom: boolean;
+  /** Created inside a sheet without "save in my library": kept for the sheet, hidden from the library. */
+  hidden: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -85,15 +99,20 @@ export interface WorkoutExercise {
   restSeconds: number;
   weightKg: number | null;
   tempo: string | null;
+  /** Exercise-specific instructions shown on the sheet. */
   notes: string | null;
-  /** Consecutive exercises sharing an id form a superset. */
+  /** Consecutive exercises sharing an id form a superset (3+ = circuit). */
   supersetId: string | null;
+  /** Advanced options (optional). */
+  rpe: number | null;
+  rir: number | null;
 }
 
 export interface WorkoutDay {
   id: string;
-  /** 0 = Monday … 6 = Sunday */
+  /** Position of the training day in the sheet (0…6, max 7 days). Stored in the legacy `weekday` column. */
   weekday: number;
+  /** Name of the training day ("Giorno A – Gambe"). Empty → "Giorno N". */
   title: string | null;
   category: WorkoutCategory | null;
   goal: Goal | null;
@@ -134,6 +153,14 @@ export interface Nutrients {
   fat: number;
 }
 
+/** Per-100 values of a library food: null = not known (never estimated). */
+export interface NullableNutrients {
+  kcal: number | null;
+  protein: number | null;
+  carbs: number | null;
+  fat: number | null;
+}
+
 export interface RecipeIngredient {
   foodId: string;
   /** in the ingredient's own unit (g or ml) */
@@ -150,13 +177,17 @@ export interface Food {
   /** default portion, in `unit` */
   servingSize: number;
   servingLabel: string | null;
-  /** nutrients per 100 g / 100 ml */
-  per100: Nutrients;
+  /** nutrients per 100 g / 100 ml (null = unknown) */
+  per100: NullableNutrients;
   /** recipes only: portions the recipe yields */
   servings: number | null;
   ingredients: RecipeIngredient[];
   source: FoodSource;
   sourceRef: string | null;
+  /** Free notes (custom foods and recipes). */
+  notes: string | null;
+  /** Recipes / custom meals: preparation steps. */
+  preparation: string | null;
   isCustom: boolean;
   createdAt: string;
   updatedAt: string;
@@ -180,6 +211,35 @@ export interface MealEntry {
   /** food = computed from the library, manual = typed by the coach, null = unknown */
   nutritionSource: "food" | "manual" | null;
   notes: string | null;
+  /** "oppure": alternative to the previous main item of the same meal (excluded from totals). */
+  alternative: boolean;
+}
+
+/** A meal of the nutrition sheet (Colazione, Spuntino… or a custom one). */
+export interface MealDef {
+  slot: MealSlot;
+  /** Custom name; null → default label of the slot. */
+  name: string | null;
+  /** Optional time "HH:MM". */
+  time: string | null;
+  /** Notes shown under the meal. */
+  notes: string | null;
+  /** How to prepare the meal (optional). */
+  preparation?: string | null;
+  /** Optional photo of the meal. */
+  imageUrl?: string | null;
+}
+
+export interface NutritionDay {
+  /** 0…6 (stored in meal_entries.day). */
+  index: number;
+  /** "Lunedì", "Giornata tipo", "Giorno di allenamento"… */
+  name: string;
+}
+
+export interface NutritionSettings {
+  days: NutritionDay[];
+  meals: MealDef[];
 }
 
 export interface NutritionTargets {
@@ -198,6 +258,8 @@ export interface NutritionPlan {
   /** Monday of the planned week (YYYY-MM-DD), optional */
   weekStart: string | null;
   targets: NutritionTargets;
+  /** Days and meals of the sheet (names, times, notes). */
+  settings: NutritionSettings;
   publishedAt: string | null;
   createdAt: string;
   updatedAt: string;
@@ -268,6 +330,8 @@ export interface ClientOption {
   id: string;
   firstName: string;
   lastName: string;
+  /** WhatsApp number as typed by the coach */
+  phone: string | null;
   avatarUrl: string | null;
   goal: Goal;
   status: ClientStatus;

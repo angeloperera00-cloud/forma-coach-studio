@@ -78,10 +78,12 @@ export function ExerciseLibraryView({ exercises }: { exercises: Exercise[] }) {
     <>
       <Topbar
         title={t("Libreria esercizi")}
-        breadcrumbs={[{ label: t("Libreria esercizi") }]}
+        breadcrumbs={[{ label: t("Altro"), href: "/altro" }, { label: t("Libreria esercizi") }]}
+        backHref="/altro"
+        backLabel={t("Torna ad Altro")}
         actions={
           <Button onClick={() => setForm({ open: true, exercise: null })}>
-            <Plus /> <span className="max-sm:hidden">{t("Nuovo esercizio")}</span>
+            <Plus /> <span className="max-sm:sr-only">{t("Nuovo esercizio")}</span>
           </Button>
         }
       />

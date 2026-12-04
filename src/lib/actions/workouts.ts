@@ -6,7 +6,7 @@ import { idSchema, workoutPlanInput } from "@/lib/domain/schemas";
 import { PLAN_STATUSES } from "@/lib/domain/constants";
 import type { WorkoutPlan } from "@/lib/domain/types";
 import { uuid } from "@/lib/id";
-import { handle, logActivity, refreshAll, touch, type ActionResult } from "./utils";
+import { handle, logActivity, refreshAll, refreshLists, touch, type ActionResult } from "./utils";
 import { msg } from "@/lib/i18n/core";
 
 export async function saveWorkoutPlanAction(raw: unknown): Promise<ActionResult<WorkoutPlan>> {
@@ -16,7 +16,7 @@ export async function saveWorkoutPlanAction(raw: unknown): Promise<ActionResult<
     const client = input.clientId ? await repo.getClient(input.clientId) : null;
     if (input.clientId && !client) throw new NotFoundError(msg("Il cliente selezionato non esiste più"));
 
-    const exerciseIds = new Set((await repo.listExercises()).map((e) => e.id));
+    const exerciseIds = new Set((await repo.listExercises({ includeHidden: true })).map((e) => e.id));
     const unknown = input.days.flatMap((d) => d.exercises).find((e) => !exerciseIds.has(e.exerciseId));
     if (unknown) throw new NotFoundError(msg("Uno degli esercizi non è più presente nella libreria"));
 
@@ -30,7 +30,7 @@ export async function saveWorkoutPlanAction(raw: unknown): Promise<ActionResult<
       await logActivity({ type: "workout_created", clientId: input.clientId, title: msg("Nuova scheda"), description: "{plan}{who} (bozza)", params: { plan: plan.name, who }, href: `/workouts/${plan.id}` });
     }
     await touch(input.clientId);
-    refreshAll();
+    refreshLists();
     return plan;
   });
 }

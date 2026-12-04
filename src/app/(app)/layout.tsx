@@ -1,4 +1,3 @@
-import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { getAuthState, getSession } from "@/lib/auth/session";
 import { supabaseAuthConfig } from "@/lib/auth/config";
@@ -21,13 +20,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
   }
   const repo = getRepository();
   await syncReminders(repo);
-  const [coach, unreadCount, notifications, cookieStore] = await Promise.all([
-    repo.getCoach(),
-    repo.countUnreadActivity(),
-    repo.listActivity({ limit: 8 }),
-    cookies(),
-  ]);
-  const pref = cookieStore.get("forma-sidebar")?.value;
+  const [coach, unreadCount, notifications] = await Promise.all([repo.getCoach(), repo.countUnreadActivity(), repo.listActivity({ limit: 8 })]);
 
   return (
     <ConfirmProvider>
@@ -37,7 +30,6 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
         loginEnabled={session.provider !== "none"}
         unreadCount={unreadCount}
         notifications={notifications}
-        sidebarPref={pref === "collapsed" || pref === "expanded" ? pref : "auto"}
       >
         {children}
       </AppShell>

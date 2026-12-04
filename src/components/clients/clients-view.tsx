@@ -99,7 +99,7 @@ export function ClientsView({ rows }: { rows: ClientRow[] }) {
       }),
       col.display({
         id: "nutrition",
-        header: t("Piano alimentare"),
+        header: t("Scheda alimentare"),
         cell: ({ row }) => <PlanCell plan={row.original.nutrition} kind="nutrition" />,
       }),
       col.accessor((r) => r.lastActivityAt ?? "", {
@@ -151,7 +151,7 @@ export function ClientsView({ rows }: { rows: ClientRow[] }) {
         breadcrumbs={[{ label: t("Clienti") }]}
         actions={
           <Button onClick={() => setCreateOpen(true)}>
-            <UserPlus /> <span className="max-sm:hidden">{t("Nuovo cliente")}</span>
+            <UserPlus /> <span className="max-sm:sr-only">{t("Nuovo cliente")}</span>
           </Button>
         }
       />

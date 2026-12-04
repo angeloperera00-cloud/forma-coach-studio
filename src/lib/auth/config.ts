@@ -12,11 +12,19 @@ export const SESSION_COOKIE = "forma-session";
 export const SESSION_DAYS = 14;
 
 /**
- * Sign-in is OFF unless REQUIRE_LOGIN=true is set in the environment.
- * When off, every visitor is treated as the coach (no login gate; data is one shared studio).
+ * Sign-in is required when REQUIRE_LOGIN=true, and ALWAYS when real data is configured
+ * (Supabase): real client information is never served without a session, whatever
+ * REQUIRE_LOGIN says. Only the local demo store (fictional data) can run without sign-in,
+ * in which case every visitor is treated as the coach.
  */
 export function loginRequired(): boolean {
-  return process.env.REQUIRE_LOGIN === "true";
+  if (process.env.REQUIRE_LOGIN === "true") return true;
+  return realDataConfigured();
+}
+
+/** True when the app reads and writes a real database instead of the local demo store. */
+export function realDataConfigured(): boolean {
+  return Boolean(process.env.SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY);
 }
 
 export const DEMO_CREDENTIALS = { email: "coach@forma.demo", password: "forma-demo-2026" } as const;
@@ -25,7 +33,7 @@ export const OAUTH_PROVIDERS = ["google", "facebook", "apple"] as const;
 export type OAuthProvider = (typeof OAUTH_PROVIDERS)[number];
 
 /** Public paths reachable without a session when login is required. */
-export const PUBLIC_PATHS = ["/login", "/auth/", "/privacy", "/terms", "/reset-password", "/pending"];
+export const PUBLIC_PATHS = ["/login", "/auth/", "/privacy", "/terms", "/reset-password", "/pending", "/manifest.webmanifest"];
 export const isPublicPath = (pathname: string) => PUBLIC_PATHS.some((p) => (p.endsWith("/") ? pathname.startsWith(p) : pathname === p));
 
 export function supabaseAuthConfig() {
@@ -48,7 +56,6 @@ export function localCredentials(): { email: string; password: string; isDemo: b
   const email = coachEmail();
   const password = process.env.COACH_PASSWORD;
   if (email && password && password.length >= 8) return { email, password, isDemo: false };
-  const realData = Boolean(process.env.SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY);
-  if (realData) return null;
+  if (realDataConfigured()) return null;
   return { email: DEMO_CREDENTIALS.email, password: DEMO_CREDENTIALS.password, isDemo: true };
 }

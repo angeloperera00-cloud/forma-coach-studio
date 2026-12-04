@@ -163,10 +163,57 @@ export function supersetInfo(list: WorkoutExercise[]): Map<string, SupersetInfo>
   return map;
 }
 
-export function emptyDay(weekday: number): WorkoutDay {
-  return { id: uuid(), weekday, title: null, category: null, goal: null, durationMinutes: null, notes: null, exercises: [] };
+export function emptyDay(weekday: number, title: string | null = null): WorkoutDay {
+  return { id: uuid(), weekday, title, category: null, goal: null, durationMinutes: null, notes: null, exercises: [] };
+}
+
+/** Name of a training day: its title, or "Giorno N" by position. */
+export function dayLabel(day: Pick<WorkoutDay, "title">, position: number): string {
+  return day.title?.trim() || `Giorno ${position + 1}`;
+}
+
+/** Training days are stored by position (0…6): keep them contiguous after add/remove/reorder. */
+export function reindexDays<T extends { weekday: number }>(days: T[]): T[] {
+  return days.map((d, i) => (d.weekday === i ? d : { ...d, weekday: i }));
+}
+
+/** "Superset" for two exercises, "Circuito" for three or more. */
+export function supersetKind(size: number): "Superset" | "Circuito" {
+  return size >= 3 ? "Circuito" : "Superset";
 }
 
 export function sortDays<T extends { weekday: number }>(days: T[]): T[] {
   return [...days].sort((a, b) => a.weekday - b.weekday);
+}
+
+/** 45 → "45 sec" · 120 → "2 min" · 150 → "2 min 30 sec" (for the sheets the client reads). */
+export function formatRestLong(seconds: number): string {
+  if (seconds <= 0) return "—";
+  if (seconds < 60) return `${seconds} sec`;
+  const m = Math.floor(seconds / 60);
+  const s = seconds % 60;
+  if (seconds < 120 && s !== 0) return `${seconds} sec`;
+  return s === 0 ? `${m} min` : `${m} min ${s} sec`;
+}
+
+/** 22.5 → "22,5 kg" (Italian decimals) */
+export function formatKg(kg: number | null): string {
+  return kg === null ? "—" : `${kg.toLocaleString("it-IT", { maximumFractionDigits: 2 })} kg`;
+}
+
+/** One-line prescription: "3 × 10 · 60 kg · rec. 90 sec" */
+export function prescription(e: Pick<WorkoutExercise, "sets" | "reps" | "weightKg" | "restSeconds">): string {
+  const parts = [`${e.sets} × ${e.reps}`];
+  if (e.weightKg !== null) parts.push(formatKg(e.weightKg));
+  if (e.restSeconds > 0) parts.push(`rec. ${formatRestLong(e.restSeconds)}`);
+  return parts.join(" · ");
+}
+
+/** Advanced options as text: "RPE 8 · RIR 2 · Tempo 3-1-1" */
+export function advancedText(e: Pick<WorkoutExercise, "rpe" | "rir" | "tempo">): string {
+  const parts: string[] = [];
+  if (e.rpe !== null) parts.push(`RPE ${e.rpe.toLocaleString("it-IT")}`);
+  if (e.rir !== null) parts.push(`RIR ${e.rir}`);
+  if (e.tempo) parts.push(`Tempo ${e.tempo}`);
+  return parts.join(" · ");
 }

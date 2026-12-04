@@ -1,56 +1,47 @@
 import { msg } from "@/lib/i18n/core";
-import { Apple, Bell, BookOpen, CalendarDays, ChartLine, Dumbbell, LayoutDashboard, Salad, Settings, Users, type LucideIcon } from "lucide-react";
+import { Apple, Bell, BookOpen, CalendarDays, ChartLine, Dumbbell, House, LayoutGrid, Salad, Settings, Users, type LucideIcon } from "lucide-react";
 
 export interface NavItem {
   href: string;
   label: string;
+  /** Used in the phone bottom bar only below 380 px, where the full label does not fit. */
   short?: string;
   icon: LucideIcon;
   badge?: "unread";
+  /** Other paths that belong to this section (e.g. the libraries under "Altro"). */
+  also?: string[];
+  description?: string;
 }
 
-export const NAV_SECTIONS: { label: string; items: NavItem[] }[] = [
-  {
-    label: msg("Generale"),
-    items: [
-      { href: "/", label: msg("Dashboard"), short: msg("Home"), icon: LayoutDashboard },
-      { href: "/clients", label: msg("Clienti"), icon: Users },
-    ],
-  },
-  {
-    label: msg("Programmazione"),
-    items: [
-      { href: "/workouts", label: msg("Schede di allenamento"), short: msg("Schede"), icon: Dumbbell },
-      { href: "/nutrition", label: msg("Piani alimentari"), short: msg("Nutrizione"), icon: Salad },
-    ],
-  },
-  {
-    label: msg("Librerie"),
-    items: [
-      { href: "/exercises", label: msg("Libreria esercizi"), short: msg("Esercizi"), icon: BookOpen },
-      { href: "/foods", label: msg("Libreria alimenti"), short: msg("Alimenti"), icon: Apple },
-    ],
-  },
-  {
-    label: msg("Monitoraggio"),
-    items: [
-      { href: "/progress", label: msg("Progressi clienti"), short: msg("Progressi"), icon: ChartLine },
-      { href: "/calendar", label: msg("Calendario"), icon: CalendarDays },
-      { href: "/notifications", label: msg("Notifiche"), icon: Bell, badge: "unread" },
-    ],
-  },
+/** Tools reachable from "Altro". */
+export const MORE_ITEMS: NavItem[] = [
+  { href: "/exercises", label: msg("Libreria esercizi"), icon: BookOpen, description: msg("Esercizi con foto, gruppi muscolari e attrezzatura") },
+  { href: "/foods", label: msg("Libreria alimenti"), icon: Apple, description: msg("Alimenti, ricette e pasti personalizzati") },
+  { href: "/progress", label: msg("Progressi clienti"), icon: ChartLine, description: msg("Peso e misure registrati") },
+  { href: "/calendar", label: msg("Calendario"), icon: CalendarDays, description: msg("Appuntamenti e controlli") },
+  { href: "/notifications", label: msg("Notifiche"), icon: Bell, badge: "unread", description: msg("Promemoria e attività recenti") },
+  { href: "/settings", label: msg("Impostazioni"), icon: Settings, description: msg("Profilo, messaggi WhatsApp, PDF e dati") },
 ];
 
-export const SETTINGS_ITEM: NavItem = { href: "/settings", label: msg("Impostazioni"), icon: Settings };
+/** The five sections: sidebar on desktop, bottom bar on phones. */
+export const NAV_ITEMS: NavItem[] = [
+  { href: "/", label: msg("Home"), icon: House },
+  { href: "/clients", label: msg("Clienti"), icon: Users },
+  { href: "/workouts", label: msg("Schede"), icon: Dumbbell },
+  { href: "/nutrition", label: msg("Alimentazione"), short: msg("Alimenti"), icon: Salad },
+  { href: "/altro", label: msg("Altro"), icon: LayoutGrid, badge: "unread", also: MORE_ITEMS.map((i) => i.href) },
+];
 
-export const ALL_NAV_ITEMS = [...NAV_SECTIONS.flatMap((s) => s.items), SETTINGS_ITEM];
+export const ALL_NAV_ITEMS = [...NAV_ITEMS, ...MORE_ITEMS];
 
-export function isActive(pathname: string, href: string) {
-  if (href === "/") return pathname === "/";
-  return pathname === href || pathname.startsWith(`${href}/`);
+export function isActive(pathname: string, item: NavItem | string) {
+  const href = typeof item === "string" ? item : item.href;
+  const match = (h: string) => (h === "/" ? pathname === "/" : pathname === h || pathname.startsWith(`${h}/`));
+  if (match(href)) return true;
+  return typeof item !== "string" && (item.also ?? []).some(match);
 }
 
-/** Editors take the full mobile viewport (like the iPhone reference): no bottom tab bar. */
+/** Editors take the full mobile viewport: no bottom tab bar (they have their own back button and actions). */
 export function isEditorRoute(pathname: string) {
   return /^\/(workouts|nutrition)\/(new|[0-9a-f-]{36})$/.test(pathname);
 }

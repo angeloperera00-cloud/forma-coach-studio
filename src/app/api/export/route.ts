@@ -10,7 +10,7 @@ export async function GET() {
   const [coach, clients, exercises, foods, workoutSummaries, nutritionSummaries, progress, appointments] = await Promise.all([
     repo.getCoach(),
     repo.listClients(),
-    repo.listExercises(),
+    repo.listExercises({ includeHidden: true }),
     repo.listFoods(),
     repo.listWorkoutPlans(),
     repo.listNutritionPlans(),
