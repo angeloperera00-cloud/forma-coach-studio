@@ -10,7 +10,9 @@
     "typecheck": "next typegen && tsc --noEmit",
     "i18n:check": "tsx scripts/i18n-check.ts",
     "db:seed-sql": "tsx scripts/generate-seed-sql.ts",
-    "i18n:scan": "tsx scripts/i18n-scan.ts src/components src/app"
+    "i18n:scan": "tsx scripts/i18n-scan.ts src/components src/app",
+    "test:e2e": "playwright test",
+    "audit:responsive": "node scripts/responsive-audit.mjs"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",

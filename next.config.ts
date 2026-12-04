@@ -15,6 +15,8 @@ const nextConfig: NextConfig = {
   outputFileTracingIncludes: {
     "/api/pdf/**": ["./src/lib/pdf/fonts/**", "./public/exercises/**", "./public/foods/**", "./public/brand/**"],
     "/api/image/**": ["./src/lib/pdf/fonts/**", "./public/exercises/**", "./public/foods/**"],
+    // The client area renders the same PDFs and images for its downloads.
+    "/api/portale/**": ["./src/lib/pdf/fonts/**", "./public/exercises/**", "./public/foods/**", "./public/brand/**"],
   },
   images: {
     remotePatterns: [

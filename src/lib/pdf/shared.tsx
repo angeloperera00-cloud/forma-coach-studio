@@ -145,6 +145,12 @@ export function loadImage(url: string | null | undefined): Promise<PdfImage | nu
           } else return null;
           if (bytes[0] === 0xff && bytes[1] === 0xd8) return { data: bytes, format: "jpg" };
           if (bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) return { data: bytes, format: "png" };
+          // WebP (accepted by uploads made before they were converted on upload): the PDF cannot embed it, so convert it.
+          if (bytes.subarray(0, 4).toString("latin1") === "RIFF" && bytes.subarray(8, 12).toString("latin1") === "WEBP") {
+            const sharp = (await import("sharp")).default;
+            const resized = sharp(bytes).rotate().resize({ width: 1200, height: 1200, fit: "inside", withoutEnlargement: true });
+            return (await sharp(bytes).metadata()).hasAlpha ? { data: await resized.png().toBuffer(), format: "png" } : { data: await resized.flatten({ background: "#ffffff" }).jpeg({ quality: 85 }).toBuffer(), format: "jpg" };
+          }
           return null;
         } catch {
           return null;

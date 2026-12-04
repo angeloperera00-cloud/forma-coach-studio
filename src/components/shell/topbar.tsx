@@ -69,7 +69,8 @@ export function Topbar({ title, breadcrumbs = [], actions, backHref, backLabel, 
               <Brand />
             </Link>
           )}
-          <div className={cn("truncate text-[16px] font-semibold tracking-tight min-[400px]:text-[17px] md:text-[19px]", (mobileTitleHidden || brand) && "max-md:hidden")}>{title}</div>
+          {/* The page heading; on Home the greeting is the heading instead. */}
+          {React.createElement(brand ? "div" : "h1", { className: cn("truncate text-[16px] font-semibold tracking-tight min-[400px]:text-[17px] md:text-[19px]", (mobileTitleHidden || brand) && "max-md:hidden") }, title)}
         </div>
         <div className="flex shrink-0 items-center gap-1.5 md:gap-2">
           <SearchTrigger compact={compactSearch} />

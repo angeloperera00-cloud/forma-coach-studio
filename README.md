@@ -96,6 +96,13 @@ Never commit `.env.local` (it is ignored by git).
 | `npm run lint` | ESLint |
 | `npm run typecheck` | Route types + TypeScript |
 | `npm run db:seed-sql` | Regenerate `supabase/seed.sql` from the starter library |
+| `npm run test:e2e` | Playwright end-to-end tests (desktop 1440, tablet 820, phone 390) on a fresh, fictional demo store with sign-in required |
+| `npm run build && E2E_SERVER=prod npm run test:e2e` | Same tests against the production build |
+| `npm run audit:responsive -- <url> <dir> <paths…>` | Screenshots at 320–1920 px and horizontal-overflow check |
+| `node scripts/dialog-audit.mjs <url> <dir>` | Opens the main dialogs and menus at 320–1440 px and checks they fit the screen |
+| `node scripts/export-examples.mjs <url> <dir>` | Screenshots of the main pages and example PDF/PNG/JPG exports |
+
+The tests use Google Chrome (`PW_CHANNEL=""` to use Playwright's Chromium instead). Uploaded images are re-encoded on the server: EXIF rotation applied, metadata (e.g. GPS position) removed, max 1600 px, WebP stored as JPG/PNG.
 
 ## Deploy
 

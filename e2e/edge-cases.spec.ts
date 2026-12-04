@@ -60,7 +60,7 @@ test("quantità non valide e decimali nella scheda alimentare", async ({ page })
   await addFoodTo(page, "Colazione", "avena");
   await page.locator("[data-item-id] > button").first().click();
   const scope = isCompact(page) ? page.getByRole("dialog") : page.locator('section[aria-labelledby="ndet-h"]');
-  const qty = scope.getByLabel("Quantità");
+  const qty = scope.getByRole("textbox", { name: "Quantità", exact: true });
   for (const bad of ["abc", "-5", "99999"]) {
     await qty.fill(bad);
     await expect(qty, `"${bad}" rifiutato`).toHaveAttribute("aria-invalid", "true");
@@ -149,7 +149,9 @@ test("condivisione annullata dal pannello del telefono: nessun esito, nessun lin
 test("navigazione da tastiera: elenco schede → apri con Invio; Esc chiude la condivisione", async ({ page }) => {
   test.skip(!only("desktop"), "solo desktop");
   await page.goto("/workouts");
+  // Typed from the keyboard: the seeded sheet with exercises (other tests leave empty sheets around).
   await page.getByLabel("Cerca schede per nome o cliente").focus();
+  await page.keyboard.type("Ipertrofia 4 giorni");
   let onCard = false;
   for (let i = 0; i < 40 && !onCard; i++) {
     await page.keyboard.press("Tab");
@@ -157,7 +159,7 @@ test("navigazione da tastiera: elenco schede → apri con Invio; Esc chiude la c
   }
   expect(onCard, "una scheda raggiungibile con Tab").toBe(true);
   await page.keyboard.press("Enter");
-  await expect(page).toHaveURL(/\/workouts\/[0-9a-f-]{36}$/);
+  await expect(page).toHaveURL(`/workouts/${SEEDED_WORKOUT}`);
   await page.getByRole("button", { name: "Condividi su WhatsApp" }).filter({ visible: true }).first().click();
   await expect(page.getByRole("dialog")).toBeVisible();
   await page.keyboard.press("Escape");
@@ -189,7 +191,10 @@ test("schede molto lunghe e immagini mancanti: PDF e immagini senza errori", asy
   expect((await page.request.post(`/api/image/workout/${plan.id}?format=png&day=0&chunk=4`, { data: body })).status()).toBe(404);
 
   const n = structuredClone(db.nutritionPlans.find((p: { id: string }) => p.id === SEEDED_NUTRITION));
-  n.notes = "Note lunghe: ".repeat(60);
+  // Longest general notes allowed (500 characters, as in the editor and the database); one more is refused.
+  n.notes = "x".repeat(501);
+  expect((await page.request.post(`/api/pdf/nutrition/${n.id}?style=images`, { data: { plan: n, clientName: null } })).status()).toBe(400);
+  n.notes = "Note lunghe: ".repeat(40).slice(0, 500);
   const nb = { plan: n, clientName: "Niccolò D'Agostino" };
   const pdf = await page.request.post(`/api/pdf/nutrition/${n.id}?style=images`, { data: nb });
   expect(pdf.status()).toBe(200);
@@ -209,6 +214,6 @@ test("l'esercizio personalizzato salvato compare nella libreria", async ({ page 
   if (await page.getByRole("dialog").count()) await page.keyboard.press("Escape");
   await expectSaved(page);
   await page.goto("/exercises");
-  await page.getByRole("searchbox").first().fill(name);
+  await page.getByLabel("Cerca esercizi").fill(name);
   await expect(page.getByText(name).first()).toBeVisible();
 });

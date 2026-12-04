@@ -16,6 +16,26 @@ function sniff(bytes: Uint8Array): Pick<MediaUpload, "contentType" | "extension"
   return null;
 }
 
+const MAX_SIDE = 1600;
+
+/**
+ * Re-encodes every upload: applies the phone's EXIF rotation (so photos are never sideways in the PDF),
+ * removes all metadata (GPS position, camera…), limits the size to 1600 px and stores WebP as JPG/PNG,
+ * which the PDF and image exports can embed. Returns null when the file is not a readable image.
+ */
+async function normalize(bytes: Uint8Array, type: Pick<MediaUpload, "contentType" | "extension">): Promise<MediaUpload | null> {
+  try {
+    const sharp = (await import("sharp")).default;
+    const meta = await sharp(bytes).metadata();
+    const keepPng = type.extension === "png" || (type.extension === "webp" && meta.hasAlpha);
+    const img = sharp(bytes).rotate().resize({ width: MAX_SIDE, height: MAX_SIDE, fit: "inside", withoutEnlargement: true });
+    const out = keepPng ? await img.png({ compressionLevel: 9 }).toBuffer() : await img.flatten({ background: "#ffffff" }).jpeg({ quality: 85, mozjpeg: true }).toBuffer();
+    return keepPng ? { bytes: new Uint8Array(out), contentType: "image/png", extension: "png" } : { bytes: new Uint8Array(out), contentType: "image/jpeg", extension: "jpg" };
+  } catch {
+    return null;
+  }
+}
+
 export async function POST(request: Request) {
   const { t } = await getI18n();
   if (!(await getSession())) return NextResponse.json({ error: t("Sessione scaduta: accedi di nuovo.") }, { status: 401 });
@@ -31,7 +51,10 @@ export async function POST(request: Request) {
     const type = sniff(bytes);
     if (!type) return NextResponse.json({ error: t("Formato non supportato: usa JPG, PNG o WebP") }, { status: 415 });
 
-    const url = await getRepository().uploadMedia({ bytes, ...type }, folder as MediaFolder);
+    const normalized = await normalize(bytes, type);
+    if (!normalized) return NextResponse.json({ error: t("Formato non supportato: usa JPG, PNG o WebP") }, { status: 415 });
+
+    const url = await getRepository().uploadMedia(normalized, folder as MediaFolder);
     return NextResponse.json({ url });
   } catch (error) {
     if (error instanceof AppError) return NextResponse.json({ error: t(error.template, error.params) }, { status: 400 });

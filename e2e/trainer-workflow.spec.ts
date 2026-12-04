@@ -53,7 +53,7 @@ async function openShare(page: Page) {
   await page.getByRole("button", { name: "Condividi su WhatsApp" }).filter({ visible: true }).first().click();
   const dlg = page.getByRole("dialog", { name: "Condividi su WhatsApp" });
   await expect(dlg.getByText("PDF pronto (A4)")).toBeVisible({ timeout: 60_000 });
-  await expect(dlg.getByText(/immagin[ei] pront[ae]/)).toBeVisible({ timeout: 90_000 });
+  await expect(dlg.getByText(/immagin[ei] pront[ae]/i)).toBeVisible({ timeout: 90_000 });
   return dlg;
 }
 
@@ -114,12 +114,12 @@ test("flusso completo della trainer: cliente, scheda di 3 giorni, alimentazione,
     const details = await openExercise(page, 0);
     const sets = Number(await details.getByLabel("Serie", { exact: true }).inputValue());
     await details.getByRole("button", { name: "Una serie in più" }).click();
-    await details.getByLabel("Ripetizioni").fill("8-10");
-    await details.getByLabel("Carico").fill("42,5");
-    await details.getByLabel("Carico").press("Tab");
+    await details.getByLabel("Ripetizioni", { exact: true }).fill("8-10");
+    await details.getByLabel("Carico", { exact: true }).fill("42,5");
+    await details.getByLabel("Carico", { exact: true }).press("Tab");
     await details.getByRole("radio", { name: "secondi" }).click();
-    await details.getByLabel("Recupero").fill("75");
-    await details.getByLabel("Recupero").press("Tab");
+    await details.getByLabel("Recupero", { exact: true }).fill("75");
+    await details.getByLabel("Recupero", { exact: true }).press("Tab");
     await closeExercise(page);
     const row = page.locator("[data-exercise-id]").first();
     await expect(row).toContainText("8-10");
@@ -147,9 +147,9 @@ test("flusso completo della trainer: cliente, scheda di 3 giorni, alimentazione,
     await expect(page.locator("[data-exercise-id]")).toHaveCount(3);
     await expect(page.locator("[data-exercise-id]", { hasText: customExercise })).toHaveCount(1);
     const details = await openExercise(page, 0);
-    await expect(details.getByLabel("Ripetizioni")).toHaveValue("8-10");
-    await expect(details.getByLabel("Carico")).toHaveValue("42,5");
-    await expect(details.getByLabel("Recupero")).toHaveValue("75");
+    await expect(details.getByLabel("Ripetizioni", { exact: true })).toHaveValue("8-10");
+    await expect(details.getByLabel("Carico", { exact: true })).toHaveValue("42,5");
+    await expect(details.getByLabel("Recupero", { exact: true })).toHaveValue("75");
     await closeExercise(page);
   });
 
@@ -244,7 +244,7 @@ test("flusso completo della trainer: cliente, scheda di 3 giorni, alimentazione,
     await expect(page.locator('section[aria-label="Colazione"] [data-item-id]')).toHaveCount(1);
     await expect(page.locator('section[aria-label="Pranzo"]')).toContainText(customFood);
     const pre = page.locator('section[aria-label="Pre-allenamento"]');
-    await expect(pre).toContainText("17:30");
+    await expect(pre.getByLabel("Orario di Pre-allenamento")).toHaveValue("17:30");
     await expect(pre).toContainText("Frulla tutto con ghiaccio.");
     await expect(pre.locator("[data-item-id]")).toHaveCount(1);
   });
@@ -255,7 +255,7 @@ test("flusso completo della trainer: cliente, scheda di 3 giorni, alimentazione,
     expect(pdf.suggestedFilename()).toMatch(/^Scheda alimentare - /);
     await checkDownload(pdf, info.outputPath("scheda-alimentare.pdf"), "pdf");
     await dlg.getByRole("radio", { name: "PNG" }).click();
-    await expect(dlg.getByText(/immagin[ei] pront[ae]/)).toBeVisible({ timeout: 90_000 });
+    await expect(dlg.getByText(/immagin[ei] pront[ae]/i)).toBeVisible({ timeout: 90_000 });
     const label = (await dlg.locator("#share-img").textContent())?.trim() ?? "";
     const expected = Number(label.match(/\((\d+)\)/)?.[1] ?? 1);
     const images = await collectDownloads(page, () => dlg.getByRole("button", { name: /^Scarica immagin/ }).click());
@@ -267,7 +267,8 @@ test("flusso completo della trainer: cliente, scheda di 3 giorni, alimentazione,
 
   await test.step("Storico schede del cliente", async () => {
     await page.goto(clientUrl);
-    const history = page.locator("section, div").filter({ has: page.getByRole("heading", { name: "Storico schede" }) }).last();
+    await expect(page.getByRole("heading", { name: "Storico schede" })).toBeVisible();
+    const history = page.getByRole("list", { name: "Storico schede" });
     await expect(history.getByRole("link", { name: /Alimentazione/ })).toHaveCount(1);
     await expect(history.getByRole("link", { name: /Allenamento/ })).toHaveCount(1);
     await expectNoHorizontalOverflow(page);

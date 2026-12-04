@@ -572,7 +572,7 @@ export function NutritionEditor({ initialPlan, isNew: initiallyNew, foods: initi
                   <Textarea
                     id="nplan-notes"
                     rows={2}
-                    maxLength={1000}
+                    maxLength={500}
                     value={plan.notes ?? ""}
                     onChange={(e) => dispatch({ type: "meta", patch: { notes: e.target.value || null } })}
                     placeholder="Idratazione, condimenti, sostituzioni consentite…"

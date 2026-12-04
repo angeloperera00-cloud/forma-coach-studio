@@ -22,7 +22,10 @@ setup("accesso del coach", async ({ page, request }) => {
 
   await page.locator("#password").fill("forma-demo-2026");
   await page.getByRole("button", { name: "Accedi", exact: true }).click();
-  await expect(page).not.toHaveURL(/\/login/);
+  // Back to the page asked for before signing in (/workouts), then Home greets the trainer.
+  await expect(page).toHaveURL(/\/workouts$/);
+  await expect(page.getByRole("heading", { name: "Schede di allenamento" })).toBeVisible();
+  await page.goto("/");
   await expect(page.getByRole("heading", { name: /Buongiorno, Tonia!|Buonasera, Tonia!/ })).toBeVisible();
 
   fs.mkdirSync("e2e/.auth", { recursive: true });

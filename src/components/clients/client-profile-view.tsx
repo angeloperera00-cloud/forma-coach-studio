@@ -591,7 +591,7 @@ function SheetsHistory({ workouts, nutrition, onShowAll }: { workouts: WorkoutPl
       {rows.length === 0 ? (
         <EmptyState compact emoji="clipboard" title="Nessuna scheda per questo cliente" description="Le schede di allenamento e alimentari che crei compariranno qui." />
       ) : (
-        <ul className="divide-y px-2 pb-2">
+        <ul className="divide-y px-2 pb-2" aria-label="Storico schede">
           {shown.map((r) => (
             <li key={`${r.kind}-${r.id}`}>
               <Link href={`/${r.kind === "workout" ? "workouts" : "nutrition"}/${r.id}`} className="flex items-center gap-3 rounded-2xl px-3 py-2.5 outline-none hover:bg-muted focus-visible:ring-[3px] focus-visible:ring-ring/30">

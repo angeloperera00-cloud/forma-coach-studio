@@ -37,7 +37,8 @@ export default defineConfig({
     { name: "phone", dependencies: ["setup"], testIgnore: /auth\.setup\.ts/, use: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, storageState: auth } },
   ],
   webServer: {
-    command: `node -e "require('fs').rmSync('.e2e-data',{recursive:true,force:true})" && npx next dev -p ${PORT}`,
+    // E2E_SERVER=prod tests the production build (run `npm run build` first); default: dev server.
+    command: `node -e "require('fs').rmSync('.e2e-data',{recursive:true,force:true})" && npx next ${process.env.E2E_SERVER === "prod" ? "start" : "dev"} -p ${PORT}`,
     url: `http://localhost:${PORT}/login`,
     reuseExistingServer: false,
     timeout: 240_000,
